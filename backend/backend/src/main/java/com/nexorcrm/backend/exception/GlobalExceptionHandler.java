@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -132,6 +133,19 @@ public class GlobalExceptionHandler {
         // Commonly thrown for multipart parse issues (too many parts, exceeded limits, invalid form data).
         log.warn("Multipart error: {}", ex.getMessage());
         return buildError(HttpStatus.BAD_REQUEST, "Bad Request", "Failed to upload form. Please check file count/size and try again.");
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException ex) {
+        // Without this, the catch-all below would turn deliberate 4xx responses into a generic 500.
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        if (status == null) {
+            status = HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        String message = (ex.getReason() == null || ex.getReason().isBlank())
+                ? status.getReasonPhrase()
+                : ex.getReason();
+        return buildError(status, status.getReasonPhrase(), message);
     }
 
     @ExceptionHandler(Exception.class)

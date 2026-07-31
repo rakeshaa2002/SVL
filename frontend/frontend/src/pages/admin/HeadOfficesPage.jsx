@@ -9,6 +9,10 @@ import {
 import { extractApiErrorMessage } from "../../utils/errorMessage";
 import { useToast } from "../../components/system/ToastProvider";
 import PageSizeSelector from "../../components/admin/PageSizeSelector";
+import ColumnVisibilityDropdown from "../../components/admin/ColumnVisibilityDropdown";
+import LeadExportDropdown from "../../components/admin/LeadExportDropdown";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import "../../../public/assets/css/addModalShared.css";
 
 const initialForm = {
@@ -207,6 +211,142 @@ export default function HeadOfficesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
+  // Custom Columns & Export State
+  const [visibleColumns, setVisibleColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem("ho_col_visibility");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const handleColVisChange = (next) => {
+    setVisibleColumns(next);
+    try { localStorage.setItem("ho_col_visibility", JSON.stringify(next)); } catch {}
+  };
+
+  const hoColumns = [
+    { key: "name", label: "Name" },
+    { key: "location", label: "Location" },
+    { key: "status", label: "Status" },
+  ];
+
+  const downloadTextFile = (filename, content, mime) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportCsv = () => {
+    const headers = ["Name", "Location", "Status"];
+    const body = filteredRows.map((row) => [
+      row.name || "",
+      row.location || "",
+      row.status || "",
+    ]);
+    const csv = [headers, ...body]
+      .map((line) =>
+        line
+          .map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`)
+          .join(",")
+      )
+      .join("\n");
+    downloadTextFile(`head-offices-${Date.now()}.csv`, csv, "text/csv;charset=utf-8;");
+  };
+
+  const exportExcel = () => {
+    const headers = ["Name", "Location", "Status"];
+    const escapeXml = (unsafe) => {
+      return String(unsafe ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    };
+
+    const headerHtml = `      <tr>
+        ${headers.map((h) => `<th>${escapeXml(h)}</th>`).join("\n        ")}
+      </tr>`;
+
+    const rowsHtml = filteredRows
+      .map((row) => {
+        return `      <tr>
+        <td>${escapeXml(row.name)}</td>
+        <td>${escapeXml(row.location)}</td>
+        <td>${escapeXml(row.status)}</td>
+      </tr>`;
+      })
+      .join("\n");
+
+    const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>Head Offices</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+    downloadTextFile(`head-offices-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+  };
+
+  const exportPdf = () => {
+    const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+    const title = "Head Offices Export";
+    const generatedAt = new Date().toLocaleString();
+    doc.setFontSize(14);
+    doc.text(title, 40, 40);
+    doc.setFontSize(10);
+    doc.text(`Generated: ${generatedAt}`, 40, 58);
+
+    const headers = [["Name", "Location", "Status"]];
+    const data = filteredRows.map((row) => [
+      row.name || "",
+      row.location || "",
+      row.status || "",
+    ]);
+
+    autoTable(doc, {
+      startY: 70,
+      head: headers,
+      body: data,
+      theme: "striped",
+      styles: { fontSize: 9, cellPadding: 6 },
+      headStyles: { fillColor: [79, 70, 229] },
+    });
+
+    doc.save(`head-offices-${Date.now()}.pdf`);
+  };
+
   const load = async () => {
     setLoading(true);
     try {
@@ -226,9 +366,11 @@ export default function HeadOfficesPage() {
 
   // Filter & Pagination Logic
   const filteredRows = useMemo(() => {
-    const sorted = [...rows].sort((a, b) =>
-      String(a.name || "").localeCompare(String(b.name || ""))
-    );
+    const sorted = [...rows].sort((a, b) => {
+      const idA = Number(a.id) || 0;
+      const idB = Number(b.id) || 0;
+      return idB - idA;
+    });
     const search = searchText.trim().toLowerCase();
     if (!search) return sorted;
     return sorted.filter(
@@ -381,6 +523,21 @@ export default function HeadOfficesPage() {
                   onChange={(e) => setSearchText(e.target.value)}
                 />
               </div>
+
+              {/* Export & Column Visibility */}
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <ColumnVisibilityDropdown
+                  columns={hoColumns}
+                  visible={visibleColumns}
+                  onChange={handleColVisChange}
+                />
+                <LeadExportDropdown
+                  exportExcel={exportExcel}
+                  exportCsv={exportCsv}
+                  exportPdf={exportPdf}
+                  pageKey="head-offices"
+                />
+              </div>
             </div>
 
             {loading ? (
@@ -392,9 +549,9 @@ export default function HeadOfficesPage() {
                     <thead>
                       <tr>
                         <th className="text-muted" style={{ width: 100, fontWeight: "600", fontSize: "0.85rem" }}>#</th>
-                        <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Name</th>
-                        <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Location</th>
-                        <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Status</th>
+                        {visibleColumns["name"] !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Name</th>}
+                        {visibleColumns["location"] !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Location</th>}
+                        {visibleColumns["status"] !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Status</th>}
                         <th className="text-muted text-end" style={{ width: 180, fontWeight: "600", fontSize: "0.85rem" }}>Actions</th>
                       </tr>
                     </thead>
@@ -409,20 +566,22 @@ export default function HeadOfficesPage() {
                         pagedRows.map((row, idx) => (
                           <tr key={row.id}>
                             <td className="fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>{(page - 1) * pageSize + idx + 1}</td>
-                            <td className="fw-semibold" style={{ color: "#0f172a", fontSize: "0.9rem" }}>{row.name}</td>
-                            <td style={{ color: "#475569", fontSize: "0.9rem" }}>{row.location || "-"}</td>
-                            <td>
-                              <span
-                                className={`badge d-inline-flex align-items-center badge-xs ${
-                                  String(row.status || "ACTIVE").toUpperCase() === "ACTIVE"
-                                    ? "badge-success"
-                                    : "badge-danger"
-                                }`}
-                              >
-                                <i className="ti ti-point-filled me-1"></i>
-                                {String(row.status || "ACTIVE").toUpperCase()}
-                              </span>
-                            </td>
+                            {visibleColumns["name"] !== false && <td className="fw-semibold" style={{ color: "#0f172a", fontSize: "0.9rem" }}>{row.name}</td>}
+                            {visibleColumns["location"] !== false && <td style={{ color: "#475569", fontSize: "0.9rem" }}>{row.location || "-"}</td>}
+                            {visibleColumns["status"] !== false && (
+                              <td>
+                                <span
+                                  className={`badge d-inline-flex align-items-center badge-xs ${
+                                    String(row.status || "ACTIVE").toUpperCase() === "ACTIVE"
+                                      ? "badge-success"
+                                      : "badge-danger"
+                                  }`}
+                                >
+                                  <i className="ti ti-point-filled me-1"></i>
+                                  {String(row.status || "ACTIVE").toUpperCase()}
+                                </span>
+                              </td>
+                            )}
                             <td className="text-end">
                               <div className="d-flex justify-content-end gap-2">
                                 <button

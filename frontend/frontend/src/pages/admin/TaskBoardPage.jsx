@@ -167,9 +167,9 @@ function TaskCard({ task, onToggle, onEdit, onDelete }) {
             type="button"
             title="Edit"
             onClick={() => onEdit(task)}
-            style={{ width: 28, height: 28, padding: 0, border: "1px solid #e2e8f0", borderRadius: 7, background: "#f8fafc", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+            style={{ width: 28, height: 28, padding: "0 10px", border: "1px solid #e2e8f0", borderRadius: 7, background: "#f8fafc", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
           >
-            <i className="ti ti-edit" style={{ fontSize: "0.8rem", color: "#3b82f6" }} />
+            <i className="ti ti-edit" style={{ fontSize: "0.8rem", color: "#3b82f6" }} /><span>Edit</span>
           </button>
           <button
             type="button"
@@ -379,18 +379,16 @@ export default function TaskBoardPage() {
                 </button>
               ))}
             </div>
-            <div className="input-group" style={{ maxWidth: 220 }}>
-              <span className="input-group-text bg-white border-end-0">
-                <i className="ti ti-search text-muted" />
-              </span>
+            <div className="position-relative" style={{ width: 220 }}>
               <input
                 type="text"
-                className="form-control border-start-0 ps-0"
-                style={{ height: 42, borderRadius: "0 8px 8px 0" }}
+                className="form-control"
+                style={{ height: 42, borderRadius: 8, paddingLeft: 36, backgroundColor: "#fff" }}
                 placeholder="Search tasks..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
+              <i className="ti ti-search position-absolute text-muted" style={{ left: 12, top: "50%", transform: "translateY(-50%)", fontSize: "1rem", pointerEvents: "none" }} />
             </div>
             <button
               type="button"

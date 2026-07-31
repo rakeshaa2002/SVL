@@ -43,6 +43,7 @@ public class QuotationResponse {
     private BigDecimal designFeeDiscountPct;
     private BigDecimal designFeeGstPct;
     private BigDecimal grandTotal;
+    private BigDecimal paidAmount;
     private String notes;
     private LocalDate validityDate;
     private String status;
@@ -53,6 +54,7 @@ public class QuotationResponse {
     private LocalDateTime updatedAt;
     private List<QuotationItemResponse> items;
     private List<GstRowResponse> gstRows;
+    private String leadOwnerName;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -102,6 +104,8 @@ public class QuotationResponse {
     public void setDesignFeeGstPct(BigDecimal designFeeGstPct) { this.designFeeGstPct = designFeeGstPct; }
     public BigDecimal getGrandTotal() { return grandTotal; }
     public void setGrandTotal(BigDecimal grandTotal) { this.grandTotal = grandTotal; }
+    public BigDecimal getPaidAmount() { return paidAmount; }
+    public void setPaidAmount(BigDecimal paidAmount) { this.paidAmount = paidAmount; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
     public LocalDate getValidityDate() { return validityDate; }
@@ -116,6 +120,8 @@ public class QuotationResponse {
     public void setItems(List<QuotationItemResponse> items) { this.items = items; }
     public List<GstRowResponse> getGstRows() { return gstRows; }
     public void setGstRows(List<GstRowResponse> gstRows) { this.gstRows = gstRows; }
+    public String getLeadOwnerName() { return leadOwnerName; }
+    public void setLeadOwnerName(String leadOwnerName) { this.leadOwnerName = leadOwnerName; }
 
     private Long createdById;
     private String createdByName;

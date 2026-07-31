@@ -75,7 +75,7 @@ export default function UsergroupsPage() {
     setCreateScope,
   } = useCreateGroupForm();
 
-  const ordered = useMemo(() => [...rows].sort((a, b) => a.name.localeCompare(b.name)), [rows]);
+  const ordered = useMemo(() => [...rows].sort((a, b) => b.id - a.id), [rows]);
 
   const load = async () => {
     setLoading(true);

@@ -71,6 +71,10 @@ export default function PerformanceAppraisalPage() {
 
   // Search/Filters and Pagination state
   const [search, setSearch] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("All");
+  const [designationFilter, setDesignationFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("Recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -133,6 +137,16 @@ export default function PerformanceAppraisalPage() {
     [employees],
   );
 
+  const availableDepartments = useMemo(() => {
+    const set = new Set(rows.map((r) => r.department).filter(Boolean));
+    return ["All", ...Array.from(set).sort()];
+  }, [rows]);
+
+  const availableDesignations = useMemo(() => {
+    const set = new Set(rows.map((r) => r.designation).filter(Boolean));
+    return ["All", ...Array.from(set).sort()];
+  }, [rows]);
+
   // Filtered and sorted rows
   const filteredRows = useMemo(() => {
     let result = rows;
@@ -144,13 +158,29 @@ export default function PerformanceAppraisalPage() {
         (r.department || "").toLowerCase().includes(q)
       );
     }
+    if (departmentFilter !== "All") {
+      result = result.filter((r) => (r.department || "") === departmentFilter);
+    }
+    if (designationFilter !== "All") {
+      result = result.filter((r) => (r.designation || "") === designationFilter);
+    }
+    if (statusFilter !== "All") {
+      result = result.filter((r) => {
+        const st = String(r.status || "Active").toLowerCase() === "inactive" ? "Inactive" : "Active";
+        return st === statusFilter;
+      });
+    }
     return result;
-  }, [rows, search]);
+  }, [rows, search, departmentFilter, designationFilter, statusFilter]);
 
-  const orderedRows = useMemo(
-    () => [...filteredRows].sort((a, b) => String(b.appraisalDate || "").localeCompare(String(a.appraisalDate || ""))),
-    [filteredRows],
-  );
+  const orderedRows = useMemo(() => {
+    return [...filteredRows].sort((a, b) => {
+      if (sortBy === "Oldest") return String(a.appraisalDate || "").localeCompare(String(b.appraisalDate || ""));
+      if (sortBy === "Ascending") return String(a.employeeName || "").localeCompare(String(b.employeeName || ""));
+      if (sortBy === "Descending") return String(b.employeeName || "").localeCompare(String(a.employeeName || ""));
+      return String(b.appraisalDate || "").localeCompare(String(a.appraisalDate || "")); // Recent (default)
+    });
+  }, [filteredRows, sortBy]);
 
   // Pagination calculations
   const totalRows = orderedRows.length;
@@ -501,6 +531,138 @@ export default function PerformanceAppraisalPage() {
             </div>
 
             <div className="d-flex align-items-center gap-2 flex-wrap">
+              {/* Department Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#e2e8f0" }}
+                >
+                  <i className="ti ti-building text-muted" style={{ fontSize: "1rem" }} />
+                  Dept: <span className="fw-semibold text-dark">{departmentFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ maxHeight: 260, overflowY: "auto", borderRadius: 10 }}>
+                  {availableDepartments.map((dept) => (
+                    <li key={dept}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${departmentFilter === dept ? "active bg-primary text-white" : ""}`}
+                        onClick={() => setDepartmentFilter(dept)}
+                      >
+                        {dept}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Designation Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#e2e8f0" }}
+                >
+                  <i className="ti ti-briefcase text-muted" style={{ fontSize: "1rem" }} />
+                  Role: <span className="fw-semibold text-dark">{designationFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ maxHeight: 260, overflowY: "auto", borderRadius: 10 }}>
+                  {availableDesignations.map((desig) => (
+                    <li key={desig}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${designationFilter === desig ? "active bg-primary text-white" : ""}`}
+                        onClick={() => setDesignationFilter(desig)}
+                      >
+                        {desig}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Status Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#e2e8f0" }}
+                >
+                  <i className="ti ti-flag text-muted" style={{ fontSize: "1rem" }} />
+                  Status: <span className="fw-semibold text-dark">{statusFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ borderRadius: 10 }}>
+                  {["All", "Active", "Inactive"].map((st) => (
+                    <li key={st}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${statusFilter === st ? "active bg-primary text-white" : ""}`}
+                        onClick={() => setStatusFilter(st)}
+                      >
+                        {st}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Sort By Dropdown */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#e2e8f0" }}
+                >
+                  <i className="ti ti-arrows-sort text-muted" style={{ fontSize: "1rem" }} />
+                  Sort: <span className="fw-semibold text-dark">
+                    {sortBy === "Recent" && "Newest"}
+                    {sortBy === "Oldest" && "Oldest"}
+                    {sortBy === "Ascending" && "Name (A-Z)"}
+                    {sortBy === "Descending" && "Name (Z-A)"}
+                  </span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ borderRadius: 10 }}>
+                  {[
+                    { key: "Recent", label: "Newest First" },
+                    { key: "Oldest", label: "Oldest First" },
+                    { key: "Ascending", label: "Employee (A-Z)" },
+                    { key: "Descending", label: "Employee (Z-A)" },
+                  ].map((opt) => (
+                    <li key={opt.key}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${sortBy === opt.key ? "active bg-primary text-white" : ""}`}
+                        onClick={() => setSortBy(opt.key)}
+                      >
+                        {opt.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Reset Filters button if any filter is active */}
+              {(departmentFilter !== "All" || designationFilter !== "All" || statusFilter !== "All" || search !== "" || sortBy !== "Recent") && (
+                <button
+                  type="button"
+                  className="btn btn-link text-danger text-decoration-none fw-semibold d-flex align-items-center gap-1"
+                  onClick={() => {
+                    setDepartmentFilter("All");
+                    setDesignationFilter("All");
+                    setStatusFilter("All");
+                    setSearch("");
+                    setSortBy("Recent");
+                  }}
+                  style={{ fontSize: "0.9rem", padding: "0 8px" }}
+                >
+                  <i className="ti ti-x" /> Reset
+                </button>
+              )}
+
               <div className="dropdown">
                 <button
                   className="btn btn-outline-export dropdown-toggle d-flex align-items-center gap-2"

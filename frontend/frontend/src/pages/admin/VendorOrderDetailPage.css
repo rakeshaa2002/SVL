@@ -8,7 +8,7 @@
 
 /* ---- Hero ---- */
 .voad-hero {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.875rem;
   box-shadow: 0 2px 16px rgba(69, 89, 122, 0.09);
   padding: 1.75rem 2rem;
@@ -103,7 +103,7 @@
 .voad-status-badge.cancelled  { background: #eceff1; color: #455a64; }
 
 /* Payment status variants */
-.voad-pay-badge.pending       { background: #fff3e0; color: #e65100; }
+.voad-pay-badge.pending       { background: var(--bs-card-bg, #ffffff);3e0; color: #e65100; }
 .voad-pay-badge.advance-paid  { background: #e3f2fd; color: #1565c0; }
 .voad-pay-badge.paid          { background: #e8f5e9; color: #2e7d32; }
 
@@ -149,7 +149,7 @@
 
 /* ---- Info cards ---- */
 .voad-info-card {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.75rem;
   box-shadow: 0 2px 12px rgba(69, 89, 122, 0.07);
   padding: 1.5rem;

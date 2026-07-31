@@ -1,4 +1,5 @@
 import apiClient from "./apiClient";
+import { attendanceReportData } from "../mock/attendanceReportData";
 
 const attendanceService = {
   getAttendanceAdmin() {
@@ -8,7 +9,7 @@ const attendanceService = {
     return apiClient.get("/attendance/employee");
   },
   getAttendanceReport() {
-    return apiClient.get("/attendance/report");
+    return Promise.resolve(attendanceReportData);
   },
 };
 

@@ -30,7 +30,7 @@
   padding: 1rem;
   border: 1px solid #e6edf5;
   border-radius: 22px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   box-shadow: 0 14px 30px rgba(15, 23, 42, 0.04);
 }
 
@@ -169,6 +169,7 @@
 .leads-table .col-owner,
 .leads-table .col-assigned-by {
   min-width: 100px;
+  max-width: 220px;
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -399,7 +400,7 @@
   height: 32px;
   border: 1px solid #d0d5dd;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   color: #45597a;
   transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
 }
@@ -735,8 +736,8 @@
   box-shadow: 0 4px 10px rgba(59, 130, 246, 0.25);
 }
 .create-lead-btn:hover {
-  background-color: #2563eb !important;
-  border-color: #2563eb !important;
+  background-color: var(--mui-primary-dark) !important;
+  border-color: var(--mui-primary-dark) !important;
   transform: translateY(-1px);
   box-shadow: 0 6px 14px rgba(59, 130, 246, 0.35);
 }
@@ -749,7 +750,7 @@
 }
 .search-leads-input:focus {
   background-color: #fff;
-  border-color: #3b82f6;
+  border-color: var(--mui-primary);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
   outline: none;
 }
@@ -766,9 +767,9 @@
   color: #0f172a;
 }
 .btn-outline-filter.active {
-  background-color: #eff6ff;
-  border-color: #3b82f6;
-  color: #1d4ed8;
+  background-color: var(--mui-primary-50);
+  border-color: var(--mui-primary);
+  color: var(--mui-primary-dark);
 }
 
 .btn-layout-toggle {
@@ -789,7 +790,7 @@
   font-size: 0.9rem;
 }
 .custom-filter-select:focus {
-  border-color: #3b82f6;
+  border-color: var(--mui-primary);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
@@ -810,7 +811,7 @@
   box-shadow: 0 4px 6px rgba(59, 130, 246, 0.15);
 }
 .btn-filter-apply:hover {
-  background-color: #2563eb !important;
+  background-color: var(--mui-primary-dark) !important;
   box-shadow: 0 6px 10px rgba(59, 130, 246, 0.25);
 }
 
@@ -871,11 +872,11 @@
 }
 
 .status-pill.proposal {
-  background-color: #eff6ff;
-  color: #2563eb;
+  background-color: var(--mui-primary-50);
+  color: var(--mui-primary-dark);
 }
 .status-pill.proposal::before {
-  background-color: #2563eb;
+  background-color: var(--mui-primary-dark);
 }
 
 .status-pill.default-status {
@@ -894,7 +895,7 @@
 
 /* Floating Actions dropdown menu */
 .floating-actions-menu {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border: 1px solid #e2e8f0 !important;
   border-radius: 8px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
@@ -926,7 +927,7 @@
 .btn-phone-call:hover {
   background-color: #f8fafc !important;
   border-color: #cbd5e1 !important;
-  color: #3b82f6 !important;
+  color: var(--mui-primary) !important;
   transform: scale(1.05);
 }
 
@@ -940,8 +941,8 @@
   color: #0f172a;
 }
 .btn-pagination-num.active {
-  background-color: #3b82f6 !important;
-  border-color: #3b82f6 !important;
+  background-color: var(--mui-primary) !important;
+  border-color: var(--mui-primary) !important;
   color: #fff !important;
   box-shadow: 0 4px 6px rgba(59, 130, 246, 0.2);
 }
@@ -953,7 +954,7 @@
   cursor: pointer;
 }
 .show-entries-select:focus {
-  border-color: #3b82f6;
+  border-color: var(--mui-primary);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
@@ -988,8 +989,8 @@
 }
 
 .lead-status-dropdown-menu .dropdown-item.active {
-  background-color: #eff6ff;
-  color: #1d4ed8;
+  background-color: var(--mui-primary-50);
+  color: var(--mui-primary-dark);
 }
 
 @keyframes fadeIn {
@@ -1036,14 +1037,14 @@
   border-radius: 0 !important;
 }
 .leads-page-shell .nav-tabs .nav-link.active {
-  color: #3b82f6 !important;
+  color: var(--mui-primary) !important;
   font-weight: 600 !important;
-  border-bottom: 3px solid #3b82f6 !important;
+  border-bottom: 3px solid var(--mui-primary) !important;
   background: transparent !important;
 }
 .leads-page-shell .nav-tabs .nav-link:hover {
   border-color: transparent !important;
-  color: #3b82f6 !important;
+  color: var(--mui-primary) !important;
 }
 
 /* Sliding Filter Drawer Panel CSS */

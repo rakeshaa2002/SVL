@@ -553,7 +553,7 @@ export default function VendorTypePage() {
                       </div>
                     </div>
                   </div>
-                  <div className="modal-footer">
+                  <div className="modal-footer gap-2">
                     <button type="button" className="btn btn-secondary" onClick={() => setShowAddModal(false)}>
                       Cancel
                     </button>
@@ -598,7 +598,7 @@ export default function VendorTypePage() {
                       </div>
                     </div>
                   </div>
-                  <div className="modal-footer">
+                  <div className="modal-footer gap-2">
                     <button type="button" className="btn btn-secondary" onClick={() => setShowEditModal(false)}>
                       Cancel
                     </button>
@@ -628,7 +628,7 @@ export default function VendorTypePage() {
                 <div className="modal-body">
                   Are you sure you want to delete "{deleteTarget?.typeName}"?
                 </div>
-                <div className="modal-footer">
+                <div className="modal-footer gap-2">
                   <button type="button" className="btn btn-secondary" onClick={() => setShowDeleteModal(false)}>
                     Cancel
                   </button>

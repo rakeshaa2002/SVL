@@ -51,6 +51,7 @@ export default function IdleTimeoutModal({ show, countdown, onStayLoggedIn, onLo
               type="button"
               className="btn btn-outline-secondary px-4 py-2 fw-semibold"
               onClick={onLogout}
+              data-access-lock-allow
             >
               Logout Now
             </button>

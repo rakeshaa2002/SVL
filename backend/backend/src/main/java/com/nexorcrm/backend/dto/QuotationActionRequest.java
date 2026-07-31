@@ -1,7 +1,10 @@
 package com.nexorcrm.backend.dto;
 
+import java.math.BigDecimal;
+
 public class QuotationActionRequest {
     private String notes;
+    private BigDecimal paidAmount;
     private Long actorId;
     private String actorName;
     private String actorRole;
@@ -9,6 +12,8 @@ public class QuotationActionRequest {
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public BigDecimal getPaidAmount() { return paidAmount; }
+    public void setPaidAmount(BigDecimal paidAmount) { this.paidAmount = paidAmount; }
     public Long getActorId() { return actorId; }
     public void setActorId(Long actorId) { this.actorId = actorId; }
     public String getActorName() { return actorName; }

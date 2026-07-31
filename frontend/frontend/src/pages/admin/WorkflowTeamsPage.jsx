@@ -7,6 +7,7 @@ import {
   getBranchWorkflowConfig,
   saveBranchWorkflowConfig,
   previewBranchWorkflowConfig,
+  listBranchWorkflowConfigs,
 } from "../../api/branchWorkflowConfigApi";
 import { extractApiErrorMessage } from "../../utils/errorMessage";
 import { useToast } from "../../components/system/ToastProvider";
@@ -27,8 +28,23 @@ export default function WorkflowTeamsPage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [distinctError, setDistinctError] = useState("");
+  const [configList, setConfigList] = useState([]);
+  const [loadingList, setLoadingList] = useState(false);
+  const [activeTab, setActiveTab] = useState("list");
 
   const { showSuccess, showError } = useToast();
+
+  const loadConfigList = async () => {
+    setLoadingList(true);
+    try {
+      const rows = await listBranchWorkflowConfigs();
+      setConfigList(Array.isArray(rows) ? rows : []);
+    } catch (e) {
+      showError(extractApiErrorMessage(e, "Failed to load workflow list"));
+    } finally {
+      setLoadingList(false);
+    }
+  };
 
   // 1. Fetch Branches and Designations on Load
   useEffect(() => {
@@ -43,6 +59,8 @@ export default function WorkflowTeamsPage() {
         showError("Failed to load initial configuration data.");
       }
     })();
+    loadConfigList();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Filter designations belonging to the selected branch
@@ -152,6 +170,7 @@ export default function WorkflowTeamsPage() {
         designDesignationId: config?.designDesignationId ? String(config.designDesignationId) : "",
         productionDesignationId: config?.productionDesignationId ? String(config.productionDesignationId) : "",
       });
+      await loadConfigList();
     } catch (err) {
       showError(extractApiErrorMessage(err, "Failed to save configuration"));
     } finally {
@@ -222,6 +241,89 @@ export default function WorkflowTeamsPage() {
         </div>
       </div>
 
+      <ul className="nav nav-tabs mb-4">
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link ${activeTab === "list" ? "active" : ""}`}
+            onClick={() => setActiveTab("list")}
+          >
+            Workflow List
+          </button>
+        </li>
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link ${activeTab === "configure" ? "active" : ""}`}
+            onClick={() => setActiveTab("configure")}
+          >
+            Configure Workflow
+          </button>
+        </li>
+      </ul>
+
+      {activeTab === "list" && (
+      <div className="card shadow-sm border-0 mb-4">
+        <div className="card-header bg-transparent border-bottom d-flex align-items-center justify-content-between">
+          <h5 className="mb-0 text-dark fw-semibold">Configured Workflows</h5>
+          <button type="button" className="btn btn-sm btn-light" onClick={loadConfigList} disabled={loadingList}>
+            <i className="ti ti-refresh me-1" />
+            Refresh
+          </button>
+        </div>
+        <div className="card-body p-0">
+          <div className="table-responsive">
+            <table className="table mb-0">
+              <thead className="thead-light">
+                <tr>
+                  <th>Branch</th>
+                  <th>Lead Team</th>
+                  <th>Design Team</th>
+                  <th>Production Team</th>
+                  <th className="text-end" style={{ width: "100px" }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loadingList ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-4">Loading...</td>
+                  </tr>
+                ) : configList.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-4 text-muted">
+                      No branch has a workflow configured yet
+                    </td>
+                  </tr>
+                ) : (
+                  configList.map((cfg) => (
+                    <tr key={cfg.branchId}>
+                      <td className="fw-semibold">{cfg.branchName || "-"}</td>
+                      <td>{cfg.leadDesignationName || <span className="text-muted">Not configured</span>}</td>
+                      <td>{cfg.designDesignationName || <span className="text-muted">Not configured</span>}</td>
+                      <td>{cfg.productionDesignationName || <span className="text-muted">Not configured</span>}</td>
+                      <td className="text-end">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-primary"
+                          onClick={() => {
+                            setBranchId(String(cfg.branchId));
+                            setActiveTab("configure");
+                          }}
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      )}
+
+      {activeTab === "configure" && (
       <div className="card shadow-sm border-0">
         <div className="card-header bg-transparent border-bottom">
           <h5 className="mb-0 text-dark fw-semibold">Branch Workflow Configuration</h5>
@@ -371,6 +473,7 @@ export default function WorkflowTeamsPage() {
           </form>
         </div>
       </div>
+      )}
     </div>
   );
 }

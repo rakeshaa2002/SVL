@@ -13,3 +13,4 @@ public interface LeadStatusRepository extends JpaRepository<LeadStatus, Long> {
     boolean existsByStatusNameIgnoreCaseAndDeletedFalse(String statusName);
     boolean existsByStatusNameIgnoreCaseAndDeletedFalseAndIdNot(String statusName, Long id);
 }
+

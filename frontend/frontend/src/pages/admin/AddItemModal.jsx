@@ -208,10 +208,24 @@ export default function AddItemModal({
       .catch(() => {});
   }, []);
 
+  const isInitializedRef = React.useRef(false);
+
   // ── Reset when modal opens ────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      isInitializedRef.current = false;
+      return;
+    }
+    
+    // If prefill has a typeId but no categoryId, we MUST wait for allTypes to load to resolve it
+    if (prefill?.typeId && !prefill?.categoryId && allTypes.length === 0) {
+      return;
+    }
+
+    if (isInitializedRef.current) return;
+    isInitializedRef.current = true;
+
     setStep(0);
     setError("");
     setSpecs({});
@@ -260,7 +274,7 @@ export default function AddItemModal({
     setDeliveryDate(isSundayIsoDate(prefill?.deliveryDate) ? "" : normalizeIsoDateWithFourDigitYear(prefill?.deliveryDate || ""));
     setSpecialInstructions(prefill?.specialInstructions || "");
     setSaving(false);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, prefill, allTypes.length]);
 
   // ── Derived lists ─────────────────────────────────────────────────────────
 
@@ -690,11 +704,12 @@ export default function AddItemModal({
         specialInstructions: specialInstructions || null,
       };
 
+      const targetReqId = prefill?.requirementId || prefill?.sourceRequirementId;
       let savedRequirement;
       if (leadId) {
-        if (prefill?.requirementId) {
+        if (targetReqId) {
           savedRequirement = await updateRequirement(
-            prefill.requirementId,
+            targetReqId,
             requirementData,
             files
           );
@@ -723,7 +738,7 @@ export default function AddItemModal({
 
       onConfirm({
         id: prefill?.id ?? `item-${Date.now()}`,
-        requirementId: savedRequirement?.id ?? prefill?.requirementId ?? null,
+        requirementId: savedRequirement?.id ?? targetReqId ?? null,
         productId: null,
         categoryId: categoryId ? Number(categoryId) : null,
         typeId: Number(typeId),
@@ -1199,7 +1214,7 @@ export default function AddItemModal({
                     >
                       {saving
                         ? <><span className="spinner-border spinner-border-sm me-2" />Saving...</>
-                        : prefill?.requirementId ? "Update Item" : "Add Item"
+                        : (prefill?.requirementId || prefill?.sourceRequirementId) ? "Update Item" : "Add Item"
                       }
                     </button>
                   )}

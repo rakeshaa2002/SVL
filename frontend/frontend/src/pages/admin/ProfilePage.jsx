@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getMyProfile, updateMyProfile, uploadProfilePhoto } from "../../api/profileApi";
 import { extractApiErrorMessage } from "../../utils/errorMessage";
@@ -185,7 +185,15 @@ export default function ProfilePage() {
                       <span className="spinner-border spinner-border-sm text-primary" />
                     </span>
                   ) : (
-                    <img src={photoUrl} alt={displayName} className="w-auto h-auto" />
+                    <img 
+                      src={photoUrl} 
+                      alt={displayName} 
+                      className="w-auto h-auto"
+                      onError={(e) => {
+                        e.target.onerror = null;
+                        e.target.src = "/assets/img/profiles/avatar-12.jpg";
+                      }}
+                    />
                   )}
                 </span>
                 <span
@@ -264,8 +272,8 @@ export default function ProfilePage() {
           <div className="card mb-3">
             <div className="card-header d-flex align-items-center justify-content-between">
               <h6 className="mb-0">Contact Information</h6>
-              <button className="btn btn-icon btn-sm" onClick={openEditModal} title="Edit">
-                <i className="ti ti-edit" />
+              <button className="btn btn-icon btn-sm d-inline-flex align-items-center justify-content-center gap-1" onClick={openEditModal} title="Edit">
+                <i className="ti ti-edit" /><span>Edit</span>
               </button>
             </div>
             <div className="card-body">

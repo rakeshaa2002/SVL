@@ -2869,9 +2869,120 @@ html, body, * {
     scrollbar-color: #f26522 #f8fafc !important;
 }
 
+/* Custom Client Portal Header Decoupled Overrides */
+.customer-topbar .customer-topbar__brand {
+    background: transparent !important;
+    border: none !important;
+    width: auto !important;
+    height: auto !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px;
+}
 
+.customer-topbar .customer-topbar__logo {
+    display: inline-flex !important;
+    align-items: center !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    height: auto !important;
+}
 
+.customer-topbar .customer-topbar__logo img {
+    height: 38px !important;
+    width: auto !important;
+}
 
+/* Hover background utility */
+.hover-bg-light:hover {
+    background-color: #f1f5f9 !important;
+}
+.cursor-pointer {
+    cursor: pointer !important;
+}
 
+/* Premium Customer Topbar Styles */
+.customer-topbar {
+    background: #0f172a !important; /* solid premium dark blue matching sidebar */
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15) !important;
+}
 
+.customer-topbar__inner {
+    background: #0f172a !important;
+}
 
+/* Profile Pill Styling */
+.customer-profile-pill {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 4px 12px 4px 4px !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+    transition: all 0.2s ease !important;
+    cursor: pointer !important;
+}
+
+.customer-profile-pill:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+.customer-profile-pill .profile-name {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    font-size: 0.85rem !important;
+}
+
+.customer-profile-pill .profile-role {
+    color: rgba(255, 255, 255, 0.6) !important;
+    font-size: 0.7rem !important;
+    display: block !important;
+}
+
+/* Dropdown Menu Overlay */
+.customer-profile-dropdown {
+    position: absolute !important;
+    right: 0 !important;
+    top: 100% !important;
+    margin-top: 8px !important;
+    background: #ffffff !important;
+    border: 1px solid rgba(0, 0, 0, 0.1) !important;
+    border-radius: 8px !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15) !important;
+    width: 220px !important;
+    z-index: 99999 !important; /* ensure it floats above everything else */
+    padding: 8px !important;
+}
+
+/* Added to fix sidebar scrolling */
+.sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+}
+.sidebar .sidebar-inner.slimscroll {
+    position: static !important;
+    flex: 1 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    height: 100% !important;
+    min-height: 0 !important;
+}
+} /* close @media (max-width: 991.98px) opened above — it was never closed in the
+     original file, silently scoping every rule after it (including anything appended
+     at the end of this file) to mobile-only viewports instead of applying globally. */
+
+/* Fix table responsive overflow hiding horizontal scrollbars */
+.card .table-responsive {
+    overflow-x: auto !important;
+}
+
+/* style.css zeroes out .modal-footer .btn margin (legacy theme rule), which leaves
+   footer buttons (e.g. Cancel / Create) flush against each other with no spacing.
+   `gap` isn't touched by that override, so it restores spacing app-wide. */
+.modal-footer {
+    gap: 14px !important;
+}

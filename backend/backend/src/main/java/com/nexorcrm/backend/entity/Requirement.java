@@ -62,6 +62,24 @@ public class Requirement {
     @Column(name = "employee_id")
     private Long employeeId;
 
+    @Column(name = "owner_id")
+    private Long ownerId;
+
+    @Column(name = "owner_name", length = 255)
+    private String ownerName;
+
+    @Column(name = "created_by_id")
+    private Long createdById;
+
+    @Column(name = "created_by_name", length = 255)
+    private String createdByName;
+
+    @Column(name = "updated_by_id")
+    private Long updatedById;
+
+    @Column(name = "updated_by_name", length = 255)
+    private String updatedByName;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -144,6 +162,24 @@ public class Requirement {
 
     public Long getEmployeeId() { return employeeId; }
     public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
+
+    public Long getOwnerId() { return ownerId; }
+    public void setOwnerId(Long ownerId) { this.ownerId = ownerId; }
+
+    public String getOwnerName() { return ownerName; }
+    public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
+
+    public Long getCreatedById() { return createdById; }
+    public void setCreatedById(Long createdById) { this.createdById = createdById; }
+
+    public String getCreatedByName() { return createdByName; }
+    public void setCreatedByName(String createdByName) { this.createdByName = createdByName; }
+
+    public Long getUpdatedById() { return updatedById; }
+    public void setUpdatedById(Long updatedById) { this.updatedById = updatedById; }
+
+    public String getUpdatedByName() { return updatedByName; }
+    public void setUpdatedByName(String updatedByName) { this.updatedByName = updatedByName; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

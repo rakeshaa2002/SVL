@@ -1,9 +1,97 @@
 import { useEffect, useState } from "react";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import { getSalesOrders, getPaymentsForOrder, verifyPayment, getJobForOrder, getJobTasks, updateJobTaskStatus } from "../../api/leadsApi";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import { Link } from "react-router-dom";
 import { useToast } from "../../components/system/ToastProvider";
 import { resolveMediaUrl } from "../../utils/mediaUrl";
+
+const EXPORT_COLUMNS = [
+  { key: "soNumber", label: "SO Number", get: (so) => so.soNumber || `#${so.id}` },
+  { key: "customerName", label: "Customer Name", get: (so) => so.customerName || "-" },
+  { key: "companyName", label: "Company", get: (so) => so.companyName || "-" },
+  { key: "totalAmount", label: "Total Amount", get: (so) => Number(so.totalAmount || 0).toFixed(2) },
+  { key: "paidAmount", label: "Amount Paid", get: (so) => Number(so.paidAmount || 0).toFixed(2) },
+  { key: "balance", label: "Balance Due", get: (so) => Number((so.totalAmount || 0) - (so.paidAmount || 0)).toFixed(2) },
+  { key: "status", label: "Status", get: (so) => so.status || "-" },
+];
+
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportSalesOrdersExcel(rows, columns) {
+  const escapeXml = (unsafe) =>
+    String(unsafe ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const headerHtml = `      <tr>${columns.map((c) => `<th>${escapeXml(c.label)}</th>`).join("")}</tr>`;
+  const rowsHtml = rows.map(
+    (row) => `      <tr>${columns.map((c) => `<td>${escapeXml(c.get(row))}</td>`).join("")}</tr>`
+  ).join("\n");
+
+  const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>Sales Orders</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+  downloadTextFile(`sales-orders-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+}
+
+function exportSalesOrdersPdf(rows, columns) {
+  const doc = new jsPDF({ orientation: columns.length > 5 ? "landscape" : "portrait", unit: "pt", format: "a4" });
+  doc.setFontSize(14);
+  doc.text("Sales Orders List", 40, 40);
+  doc.setFontSize(10);
+  doc.text(`Generated: ${new Date().toLocaleString()}`, 40, 58);
+
+  autoTable(doc, {
+    startY: 70,
+    head: [columns.map((c) => c.label)],
+    body: rows.map((row) => columns.map((c) => c.get(row))),
+    theme: "striped",
+    styles: { fontSize: 9, cellPadding: 6 },
+    headStyles: { fillColor: [59, 130, 246] },
+  });
+
+  doc.save(`sales-orders-${Date.now()}.pdf`);
+}
 
 export default function AdminSalesOrderDashboard() {
   const { showSuccess, showError } = useToast();
@@ -20,6 +108,11 @@ export default function AdminSalesOrderDashboard() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormat, setExportFormat] = useState("pdf");
+  const [exportCols, setExportCols] = useState(() =>
+    Object.fromEntries(EXPORT_COLUMNS.map((c) => [c.key, true]))
+  );
 
   useEffect(() => {
     loadSalesOrders();
@@ -118,6 +211,22 @@ export default function AdminSalesOrderDashboard() {
     currentPage * itemsPerPage
   );
 
+  const toggleExportCol = (key) => {
+    setExportCols((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const activeExportColumns = EXPORT_COLUMNS.filter((c) => exportCols[c.key]);
+
+  const runCustomExport = () => {
+    if (activeExportColumns.length === 0) return;
+    if (exportFormat === "excel") {
+      exportSalesOrdersExcel(filteredOrders, activeExportColumns);
+    } else {
+      exportSalesOrdersPdf(filteredOrders, activeExportColumns);
+    }
+    setShowExportModal(false);
+  };
+
   return (
     <div className="content">
       {/* White Header Breadcrumb Card */}
@@ -164,6 +273,29 @@ export default function AdminSalesOrderDashboard() {
               <option value="COMPLETED">COMPLETED</option>
               <option value="CANCELLED">CANCELLED</option>
             </select>
+            <div className="dropdown">
+              <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
+                <i className="ti ti-download" />Export
+              </button>
+              <ul className="dropdown-menu dropdown-menu-end p-2">
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportSalesOrdersPdf(filteredOrders, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-pdf me-1 text-danger" />Export as PDF
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportSalesOrdersExcel(filteredOrders, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-xls me-1 text-success" />Export as Excel
+                  </button>
+                </li>
+                <li><hr className="dropdown-divider" /></li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => setShowExportModal(true)}>
+                    <i className="ti ti-columns me-1 text-primary" />Custom Column Export...
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
 
@@ -407,6 +539,63 @@ export default function AdminSalesOrderDashboard() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Custom Column Export Modal */}
+      {showExportModal && (
+        <>
+          <div className="modal fade show" style={{ display: "block" }} tabIndex="-1">
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content">
+                <div className="modal-header">
+                  <h4 className="modal-title fw-bold">Custom Column Export</h4>
+                  <button type="button" className="btn-close" onClick={() => setShowExportModal(false)} />
+                </div>
+                <div className="modal-body">
+                  <p className="text-muted fs-13 mb-3">Choose which columns to include, then export the current filtered list ({filteredOrders.length} {filteredOrders.length === 1 ? "row" : "rows"}).</p>
+
+                  <div className="row mb-3">
+                    {EXPORT_COLUMNS.map((col) => (
+                      <div className="col-6 mb-2" key={col.key}>
+                        <div className="form-check">
+                          <input
+                            className="form-check-input"
+                            type="checkbox"
+                            id={`export-col-${col.key}`}
+                            checked={!!exportCols[col.key]}
+                            onChange={() => toggleExportCol(col.key)}
+                          />
+                          <label className="form-check-label" htmlFor={`export-col-${col.key}`}>
+                            {col.label}
+                          </label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <label className="form-label fw-semibold">Format</label>
+                  <div className="d-flex gap-3">
+                    <div className="form-check">
+                      <input className="form-check-input" type="radio" name="exportFormat" id="export-format-pdf" checked={exportFormat === "pdf"} onChange={() => setExportFormat("pdf")} />
+                      <label className="form-check-label" htmlFor="export-format-pdf">PDF</label>
+                    </div>
+                    <div className="form-check">
+                      <input className="form-check-input" type="radio" name="exportFormat" id="export-format-excel" checked={exportFormat === "excel"} onChange={() => setExportFormat("excel")} />
+                      <label className="form-check-label" htmlFor="export-format-excel">Excel</label>
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-white border me-2" onClick={() => setShowExportModal(false)}>Cancel</button>
+                  <button type="button" className="btn btn-primary" onClick={runCustomExport} disabled={activeExportColumns.length === 0}>
+                    <i className="ti ti-download me-1" />Export
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="modal-backdrop fade show" />
+        </>
       )}
     </div>
   );

@@ -232,7 +232,7 @@ const PackagesPage = () => {
 										</td>
 										<td>
 											<div className="action-icon d-inline-flex">
-												<a href="#" className="me-2" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i></a>
+												<a href="#" className="me-2 d-inline-flex align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i><span>Edit</span></a>
 												<a href="#" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash"></i></a>
 											</div>
 										</td>
@@ -257,7 +257,7 @@ const PackagesPage = () => {
 										</td>
 										<td>
 											<div className="action-icon d-inline-flex">
-												<a href="#" className="me-2" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i></a>
+												<a href="#" className="me-2 d-inline-flex align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i><span>Edit</span></a>
 												<a href="#" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash"></i></a>
 											</div>
 										</td>
@@ -282,7 +282,7 @@ const PackagesPage = () => {
 										</td>
 										<td>
 											<div className="action-icon d-inline-flex">
-												<a href="#" className="me-2" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i></a>
+												<a href="#" className="me-2 d-inline-flex align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i><span>Edit</span></a>
 												<a href="#" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash"></i></a>
 											</div>
 										</td>
@@ -307,7 +307,7 @@ const PackagesPage = () => {
 										</td>
 										<td>
 											<div className="action-icon d-inline-flex">
-												<a href="#" className="me-2" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i></a>
+												<a href="#" className="me-2 d-inline-flex align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i><span>Edit</span></a>
 												<a href="#" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash"></i></a>
 											</div>
 										</td>
@@ -332,7 +332,7 @@ const PackagesPage = () => {
 										</td>
 										<td>
 											<div className="action-icon d-inline-flex">
-												<a href="#" className="me-2" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i></a>
+												<a href="#" className="me-2 d-inline-flex align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i><span>Edit</span></a>
 												<a href="#" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash"></i></a>
 											</div>
 										</td>
@@ -357,7 +357,7 @@ const PackagesPage = () => {
 										</td>
 										<td>
 											<div className="action-icon d-inline-flex">
-												<a href="#" className="me-2" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i></a>
+												<a href="#" className="me-2 d-inline-flex align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i><span>Edit</span></a>
 												<a href="#" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash"></i></a>
 											</div>
 										</td>
@@ -382,7 +382,7 @@ const PackagesPage = () => {
 										</td>
 										<td>
 											<div className="action-icon d-inline-flex">
-												<a href="#" className="me-2" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i></a>
+												<a href="#" className="me-2 d-inline-flex align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i><span>Edit</span></a>
 												<a href="#" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash"></i></a>
 											</div>
 										</td>
@@ -407,7 +407,7 @@ const PackagesPage = () => {
 										</td>
 										<td>
 											<div className="action-icon d-inline-flex">
-												<a href="#" className="me-2" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i></a>
+												<a href="#" className="me-2 d-inline-flex align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#edit_plans"><i className="ti ti-edit"></i><span>Edit</span></a>
 												<a href="#" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash"></i></a>
 											</div>
 										</td>

@@ -341,14 +341,15 @@ export default function StockCategoryPage() {
                           <td>{cat.fields?.length || 0} fields</td>
                           <td>
                             <div className="d-flex gap-2">
-                              <button
-                                className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center"
-                                style={{ borderRadius: 8, width: 32, height: 32, padding: 0 }}
-                                onClick={() => navigate(`/stocks/categories/edit/${cat.id}`)}
-                                title="Edit"
-                              >
-                                <i className="ti ti-edit" />
-                              </button>
+                                <button
+                                    className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1"
+                                    style={{ borderRadius: 8, height: 32, padding: "0 10px" }}
+                                    onClick={() => navigate(`/stocks/categories/edit/${cat.id}`) }
+                                    title="Edit"
+                                  >
+                                    <i className="ti ti-edit" />
+                                    <span>Edit</span>
+                                </button>
                               <button
                                 className="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center"
                                 style={{ borderRadius: 8, width: 32, height: 32, padding: 0 }}
@@ -462,3 +463,5 @@ export default function StockCategoryPage() {
     </>
   );
 }
+
+

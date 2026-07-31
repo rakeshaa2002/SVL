@@ -110,6 +110,11 @@ export async function getEmployeeShift(employeeId) {
   return response?.data || [];
 }
 
+export async function getMyShift() {
+  const response = await api.get('/api/attendance/employee-shifts/me');
+  return response?.data || [];
+}
+
 export async function updateAttendanceAdmin(id, payload) {
   const response = await api.put(`/api/attendance/admin/${id}`, payload);
   return response?.data;

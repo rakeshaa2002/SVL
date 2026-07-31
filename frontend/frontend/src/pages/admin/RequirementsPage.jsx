@@ -7,13 +7,15 @@ import RequirementFormModal from "./RequirementFormModal";
 import { getServiceCategories } from "../../api/serviceCategoriesApi";
 import { getServiceTypes } from "../../api/serviceTypesApi";
 import { getLeads } from "../../api/leadsApi";
-import { getRequirementsByLeadId, deleteRequirement } from "../../api/requirementApi";
+import { getRequirementsByLeadId, deleteRequirement, getAllRequirementsMapped } from "../../api/requirementApi";
 import LeadExportDropdown from "../../components/admin/LeadExportDropdown";
 import PageSizeSelector from "../../components/admin/PageSizeSelector";
+import ColumnVisibilityDropdown from "../../components/admin/ColumnVisibilityDropdown";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import "./RequirementsPage.css";
+import "./LeadsPage.css";
 
 export default function RequirementsPage() {
   const navigate = useNavigate();
@@ -35,8 +37,42 @@ export default function RequirementsPage() {
   // Pagination & Sorting state
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [sortField, setSortField] = useState("name");
-  const [sortOrder, setSortOrder] = useState("asc");
+  const [sortField, setSortField] = useState("updatedAt");
+  const [sortOrder, setSortOrder] = useState("desc");
+
+  // Filters and Columns visibility
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [ownerFilter, setOwnerFilter] = useState("");
+  const [reqFilter, setReqFilter] = useState("all");
+
+  const [visibleReqColumns, setVisibleReqColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem("reqs_col_visibility");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const handleReqColVisChange = (next) => {
+    setVisibleReqColumns(next);
+    try { localStorage.setItem("reqs_col_visibility", JSON.stringify(next)); } catch {}
+  };
+
+  const reqColumns = [
+    { key: "name", label: "Name" },
+    { key: "mobile", label: "Mobile" },
+    { key: "owner", label: "Owner" },
+    { key: "allocator", label: "Created By" },
+    { key: "updatedAt", label: "Updated On" },
+    { key: "no_of_requirements", label: "No of Requirements" },
+  ];
+
+  const uniqueOwners = useMemo(() => {
+    return [...new Set(leads.map((l) => l.owner).filter(Boolean))].sort();
+  }, [leads]);
 
   const loadLeads = async () => {
     try {
@@ -45,21 +81,13 @@ export default function RequirementsPage() {
       const leadsList = Array.isArray(res) ? res : res?.leads || [];
       setLeads(leadsList);
 
-      const reqPromises = leadsList.map(async (lead) => {
-        try {
-          const reqs = await getRequirementsByLeadId(lead.id);
-          return { leadId: lead.id, reqs: Array.isArray(reqs) ? reqs : [] };
-        } catch (e) {
-          console.error(`Error loading requirements for lead ${lead.id}:`, e);
-          return { leadId: lead.id, reqs: [] };
-        }
-      });
-      const results = await Promise.all(reqPromises);
-      const map = {};
-      results.forEach((item) => {
-        map[item.leadId] = item.reqs;
-      });
-      setRequirementMap(map);
+      try {
+        const map = await getAllRequirementsMapped();
+        setRequirementMap(map || {});
+      } catch (e) {
+        console.error(`Error loading all requirements mapped:`, e);
+        setRequirementMap({});
+      }
     } catch (e) {
       showError(extractApiErrorMessage(e) || "Failed to load leads");
     } finally {
@@ -140,6 +168,22 @@ export default function RequirementsPage() {
       );
     }
 
+    if (ownerFilter) {
+      result = result.filter(
+        (lead) => (lead.owner || "").toLowerCase() === ownerFilter.toLowerCase()
+      );
+    }
+
+    if (reqFilter === "has_reqs") {
+      result = result.filter(
+        (lead) => requirementMap[lead.id] && requirementMap[lead.id].length > 0
+      );
+    } else if (reqFilter === "no_reqs") {
+      result = result.filter(
+        (lead) => !requirementMap[lead.id] || requirementMap[lead.id].length === 0
+      );
+    }
+
     return [...result].sort((a, b) => {
       let aVal = "";
       let bVal = "";
@@ -168,10 +212,10 @@ export default function RequirementsPage() {
     });
   }, [leads, searchText, sortField, sortOrder, requirementMap]);
 
-  // Reset to first page when search changes
+  // Reset to first page when search/filters change
   useEffect(() => {
     setPage(1);
-  }, [searchText]);
+  }, [searchText, ownerFilter, reqFilter]);
 
   const totalPages = Math.ceil(filteredLeads.length / pageSize);
   const pagedLeads = useMemo(() => {
@@ -328,25 +372,47 @@ ${rowsHtml}
           <div className="card-body">
             {/* Redesigned Controls Row */}
             <div className="leads-controls-bar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-              {/* Search Box */}
-              <div className="d-flex align-items-center gap-2 p-1 border" style={{ borderRadius: 12, backgroundColor: "#f8fafc", width: "100%", maxWidth: 350 }}>
-                <i className="ti ti-search text-muted ms-2" style={{ fontSize: "1.1rem" }} />
-                <input
-                  type="text"
-                  className="form-control border-0 bg-transparent shadow-none"
-                  placeholder="Search by name, mobile, or owner..."
-                  style={{ height: 36, fontSize: "0.9rem" }}
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                />
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                {/* Search Box */}
+                <div className="d-flex align-items-center gap-2 p-1 border" style={{ borderRadius: 12, backgroundColor: "#f8fafc", width: "100%", maxWidth: 280 }}>
+                  <i className="ti ti-search text-muted ms-2" style={{ fontSize: "1.1rem" }} />
+                  <input
+                    type="text"
+                    className="form-control border-0 bg-transparent shadow-none"
+                    placeholder="Search leads..."
+                    style={{ height: 36, fontSize: "0.9rem" }}
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                  />
+                </div>
               </div>
 
-              {/* Export Dropdown */}
+              {/* Export & Column Visibility */}
               <div className="d-flex align-items-center gap-2 flex-wrap">
+                {/* Filters button */}
+                <button
+                  className={`btn d-flex align-items-center gap-2 ${
+                    ownerFilter || reqFilter !== "all"
+                      ? "btn-primary"
+                      : "btn-outline-filter"
+                  }`}
+                  style={{ height: 42, padding: "0 18px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem" }}
+                  onClick={() => setFilterOpen(true)}
+                >
+                  <i className="ti ti-filter" style={{ fontSize: "1rem" }} />
+                  Filters
+                  {(ownerFilter || reqFilter !== "all") && " (Active)"}
+                </button>
+                <ColumnVisibilityDropdown
+                  columns={reqColumns}
+                  visible={visibleReqColumns}
+                  onChange={handleReqColVisChange}
+                />
                 <LeadExportDropdown
                   exportExcel={exportExcel}
                   exportCsv={exportCsv}
                   exportPdf={exportPdf}
+                  pageKey="requirements"
                 />
               </div>
             </div>
@@ -368,34 +434,60 @@ ${rowsHtml}
                   <thead>
                     <tr>
                       <th className="col-index text-nowrap text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", width: 50 }}>#</th>
-                      <th
-                        className="col-name text-muted"
-                        style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
-                        onClick={() => handleSort("name")}
-                      >
-                        Name {sortField === "name" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
-                      </th>
-                      <th
-                        className="col-mobile text-muted"
-                        style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
-                        onClick={() => handleSort("mobile")}
-                      >
-                        Mobile {sortField === "mobile" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
-                      </th>
-                      <th
-                        className="col-owner text-muted"
-                        style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
-                        onClick={() => handleSort("owner")}
-                      >
-                        Owner {sortField === "owner" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
-                      </th>
-                      <th
-                        className="col-reqs text-muted"
-                        style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
-                        onClick={() => handleSort("no_of_requirements")}
-                      >
-                        No of Requirements {sortField === "no_of_requirements" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
-                      </th>
+                      {visibleReqColumns["name"] !== false && (
+                        <th
+                          className="col-name text-muted"
+                          style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                          onClick={() => handleSort("name")}
+                        >
+                          Name {sortField === "name" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                        </th>
+                      )}
+                      {visibleReqColumns["mobile"] !== false && (
+                        <th
+                          className="col-mobile text-muted"
+                          style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                          onClick={() => handleSort("mobile")}
+                        >
+                          Mobile {sortField === "mobile" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                        </th>
+                      )}
+                      {visibleReqColumns["owner"] !== false && (
+                        <th
+                          className="col-owner text-muted"
+                          style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                          onClick={() => handleSort("owner")}
+                        >
+                          Owner {sortField === "owner" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                        </th>
+                      )}
+                      {visibleReqColumns["allocator"] !== false && (
+                        <th
+                          className="col-created-by text-muted"
+                          style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                          onClick={() => handleSort("allocator")}
+                        >
+                          Created By {sortField === "allocator" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                        </th>
+                      )}
+                      {visibleReqColumns["updatedAt"] !== false && (
+                        <th
+                          className="col-updated-on text-muted"
+                          style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                          onClick={() => handleSort("updatedAt")}
+                        >
+                          Updated On {sortField === "updatedAt" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                        </th>
+                      )}
+                      {visibleReqColumns["no_of_requirements"] !== false && (
+                        <th
+                          className="col-reqs text-muted"
+                          style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                          onClick={() => handleSort("no_of_requirements")}
+                        >
+                          No of Requirements {sortField === "no_of_requirements" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                        </th>
+                      )}
                       <th className="col-actions text-muted text-center" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Action</th>
                     </tr>
                   </thead>
@@ -406,51 +498,83 @@ ${rowsHtml}
                       return (
                         <tr key={lead.id}>
                           <td className="col-index text-muted" style={{ fontSize: "0.9rem" }}>{(page - 1) * pageSize + index + 1}</td>
-                          <td className="col-name fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>{lead.name || "-"}</td>
-                          <td className="col-mobile" style={{ fontSize: "0.9rem" }}>{lead.mobile || "-"}</td>
-                          <td className="col-owner" style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.owner || "-"}</td>
-                          <td className="col-reqs" style={{ fontSize: "0.9rem" }}>
-                            <span
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                minWidth: 28,
-                                height: 24,
-                                padding: "0 8px",
-                                borderRadius: 12,
-                                backgroundColor: count > 0 ? "#3b82f6" : "#e2e8f0",
-                                color: count > 0 ? "#fff" : "#64748b",
-                                fontSize: "0.78rem",
-                                fontWeight: "600",
-                              }}
-                            >
-                              {count}
-                            </span>
-                          </td>
+                          {visibleReqColumns["name"] !== false && (
+                            <td className="col-name fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>{lead.name || "-"}</td>
+                          )}
+                          {visibleReqColumns["mobile"] !== false && (
+                            <td className="col-mobile" style={{ fontSize: "0.9rem" }}>{lead.mobile || "-"}</td>
+                          )}
+                          {visibleReqColumns["owner"] !== false && (
+                            <td className="col-owner" style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.owner || "-"}</td>
+                          )}
+                          {visibleReqColumns["allocator"] !== false && (
+                            <td className="col-created-by" style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.allocator || "-"}</td>
+                          )}
+                          {visibleReqColumns["updatedAt"] !== false && (
+                            <td className="col-updated-on" style={{ fontSize: "0.9rem", color: "#475569" }}>
+                              {lead.updatedAt ? new Date(lead.updatedAt).toLocaleString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              }) : "-"}
+                            </td>
+                          )}
+                          {visibleReqColumns["no_of_requirements"] !== false && (
+                            <td className="col-reqs" style={{ fontSize: "0.9rem" }}>
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  minWidth: 28,
+                                  height: 24,
+                                  padding: "0 8px",
+                                  borderRadius: 12,
+                                  backgroundColor: count > 0 ? "#3b82f6" : "#e2e8f0",
+                                  color: count > 0 ? "#fff" : "#64748b",
+                                  fontSize: "0.78rem",
+                                  fontWeight: "600",
+                                }}
+                              >
+                                {count}
+                              </span>
+                            </td>
+                          )}
                           <td className="col-actions">
-                            <div className="d-flex align-items-center gap-2">
+                            <div className="d-flex align-items-center gap-1">
                               <button
                                 type="button"
-                                className="btn btn-sm btn-primary d-inline-flex align-items-center gap-2 px-3"
-                                style={{ minHeight: 32, borderRadius: 8, fontWeight: 600, whiteSpace: "nowrap" }}
+                                className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 px-2"
+                                style={{ height: 26, borderRadius: 6, fontWeight: 600, fontSize: "0.75rem", whiteSpace: "nowrap" }}
                                 onClick={() => openAddRequirementModal(lead)}
                                 data-bs-toggle="tooltip"
                                 title="Add Requirement"
                               >
-                                <i className="ti ti-plus" />
-                                <span>Add Requirement</span>
+                                <i className="ti ti-plus" style={{ fontSize: "0.8rem" }} />
+                                <span>Add</span>
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-sm btn-light border d-inline-flex align-items-center gap-2 px-3"
-                                style={{ minHeight: 32, borderRadius: 8, fontWeight: 600, whiteSpace: "nowrap", cursor: "pointer" }}
+                                className="btn btn-sm btn-success d-inline-flex align-items-center gap-1 px-2"
+                                style={{ height: 26, borderRadius: 6, fontWeight: 600, fontSize: "0.75rem", whiteSpace: "nowrap" }}
+                                onClick={() => navigate("/quotation", { state: { prefillLead: lead } })}
+                                data-bs-toggle="tooltip"
+                                title="Create Quotation"
+                              >
+                                <i className="ti ti-file-invoice" style={{ fontSize: "0.8rem" }} />
+                                <span>Quote</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-light border d-inline-flex align-items-center justify-content-center"
+                                style={{ width: 26, height: 26, borderRadius: 6, padding: 0, cursor: "pointer" }}
                                 onClick={() => setSelectedLead(lead)}
                                 data-bs-toggle="tooltip"
                                 title="View Requirements"
                               >
-                                <i className="ti ti-eye" />
-                                <span>View</span>
+                                <i className="ti ti-eye" style={{ fontSize: "0.8rem" }} />
                               </button>
                             </div>
                           </td>
@@ -558,6 +682,85 @@ ${rowsHtml}
           </div>
         </div>
 
+        {/* Sliding Filter Drawer Panel */}
+        {filterOpen && (
+          <div 
+            className="filter-drawer-overlay" 
+            onClick={() => setFilterOpen(false)} 
+          />
+        )}
+        <div className={`filter-drawer ${filterOpen ? "open" : ""}`}>
+          <div className="d-flex align-items-center justify-content-between p-3 border-bottom">
+            <h5 className="mb-0 fw-semibold text-dark" style={{ fontSize: "1.1rem" }}>
+              Filters
+            </h5>
+            <button 
+              className="btn-close" 
+              onClick={() => setFilterOpen(false)} 
+              aria-label="Close"
+            />
+          </div>
+          <div className="p-4 flex-grow-1 overflow-auto">
+            {/* Owner Filter */}
+            <div className="mb-4">
+              <label className="form-label fw-semibold text-dark mb-2" style={{ fontSize: "0.88rem" }}>
+                Lead Owner
+              </label>
+              <select
+                className="form-select"
+                style={{ height: 42, borderRadius: 8, paddingTop: 0, paddingBottom: 0 }}
+                value={ownerFilter}
+                onChange={(e) => setOwnerFilter(e.target.value)}
+              >
+                <option value="">All Owners</option>
+                {uniqueOwners.map((owner) => (
+                  <option key={owner} value={owner}>
+                    {owner}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Requirements Filter */}
+            <div className="mb-4">
+              <label className="form-label fw-semibold text-dark mb-2" style={{ fontSize: "0.88rem" }}>
+                Requirements Status
+              </label>
+              <select
+                className="form-select"
+                style={{ height: 42, borderRadius: 8, paddingTop: 0, paddingBottom: 0 }}
+                value={reqFilter}
+                onChange={(e) => setReqFilter(e.target.value)}
+              >
+                <option value="all">All Requirements</option>
+                <option value="has_reqs">Has Requirements</option>
+                <option value="no_reqs">No Requirements</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="p-3 border-top d-flex gap-2 bg-light">
+            <button
+              className="btn btn-light w-50"
+              style={{ height: 40, borderRadius: 8, fontWeight: "500" }}
+              onClick={() => {
+                setOwnerFilter("");
+                setReqFilter("all");
+                setFilterOpen(false);
+              }}
+            >
+              Reset
+            </button>
+            <button
+              className="btn btn-primary w-50"
+              style={{ height: 40, borderRadius: 8, fontWeight: "500" }}
+              onClick={() => setFilterOpen(false)}
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+
       </div>
     );
   }
@@ -631,6 +834,9 @@ ${rowsHtml}
                     <th>Quantity</th>
                     <th>Specifications</th>
                     <th>Design Mode</th>
+                    <th>Owner</th>
+                    <th>Created By</th>
+                    <th>Updated By</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -677,16 +883,25 @@ ${rowsHtml}
                             <span className="text-muted">-</span>
                           )}
                         </td>
+                        <td>{req.ownerName || "-"}</td>
+                        <td>
+                          {req.createdByName ? req.createdByName : "-"}
+                          {req.createdAt && <div className="text-muted" style={{fontSize: "0.75rem"}}>{new Date(req.createdAt).toLocaleDateString()}</div>}
+                        </td>
+                        <td>
+                          {req.updatedByName ? req.updatedByName : "-"}
+                          {req.updatedAt && <div className="text-muted" style={{fontSize: "0.75rem"}}>{new Date(req.updatedAt).toLocaleDateString()}</div>}
+                        </td>
                         <td>
                           <div className="d-flex gap-2">
                             <button
                               type="button"
-                              className="btn btn-sm btn-outline-primary"
+                              className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1"
                               onClick={() => openEditRequirementModal(selectedLead, req)}
                               title="Edit"
-                              style={{ width: "32px", height: "32px", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+                              style={{ height: "32px", padding: "0 10px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
                             >
-                              <i className="ti ti-pencil" style={{ fontSize: "0.95rem" }} />
+                              <i className="ti ti-pencil" style={{ fontSize: "0.95rem" }} /><span>Edit</span>
                             </button>
                             <button
                               type="button"
@@ -752,3 +967,4 @@ ${rowsHtml}
     </div>
   );
 }
+

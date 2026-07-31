@@ -73,9 +73,9 @@ export default function LeadGridView({
                       <div className="d-inline-flex align-items-center gap-2">
                         <button
                           type="button"
-                          className="btn d-inline-flex align-items-center justify-content-center"
-                          style={{
-                            width: 30,
+                          className="btn d-inline-flex align-items-center justify-content-center gap-1"
+                          style={{ padding: "0 10px", 
+                            
                             height: 30,
                             borderRadius: 8,
                             border: "1px solid #dbe3f0",
@@ -89,7 +89,7 @@ export default function LeadGridView({
                           title="Edit Lead"
                           aria-label="Edit Lead"
                         >
-                          <i className="ti ti-pencil" style={{ fontSize: "1rem" }} />
+                          <i className="ti ti-pencil" style={{ fontSize: "1rem" }} /><span>Edit</span>
                         </button>
                         <button
                           type="button"
@@ -215,3 +215,4 @@ export default function LeadGridView({
     </div>
   );
 }
+

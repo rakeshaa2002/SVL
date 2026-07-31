@@ -85,7 +85,7 @@
   min-height: 44px;
   border: 1px solid #d8dee8;
   border-radius: 12px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   overflow: hidden;
 }
 
@@ -156,9 +156,9 @@
   color: #0f172a !important;
 }
 .btn-outline-filter.active {
-  background-color: #eff6ff !important;
-  border-color: #3b82f6 !important;
-  color: #1d4ed8 !important;
+  background-color: var(--mui-primary-50) !important;
+  border-color: var(--mui-primary) !important;
+  color: var(--mui-primary-dark) !important;
 }
 
 /* Filter Drawer Select Input Borders */
@@ -172,7 +172,7 @@
   transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
 }
 .filter-drawer select.form-select:focus {
-  border-color: #3b82f6 !important;
+  border-color: var(--mui-primary) !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
@@ -215,8 +215,8 @@
 }
 
 .form-nav-tab.active {
-  color: #2563eb;
-  background-color: #eff6ff;
+  color: var(--mui-primary-dark);
+  background-color: var(--mui-primary-50);
 }
 
 .form-nav-tab.active::after {
@@ -226,7 +226,7 @@
   left: 10%;
   width: 80%;
   height: 3px;
-  background-color: #2563eb;
+  background-color: var(--mui-primary-dark);
   border-radius: 99px;
 }
 
@@ -254,7 +254,7 @@ html {
   gap: 1rem;
   border: 1px solid #cbd5e1;
   border-radius: 14px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   color: #0f172a;
   padding: 0.7rem 0.9rem;
   font-size: 0.92rem;
@@ -265,7 +265,7 @@ html {
 
 .employee-leave-dropdown-toggle:hover:not(:disabled),
 .employee-leave-dropdown-toggle[aria-expanded="true"] {
-  border-color: #2563eb;
+  border-color: var(--mui-primary-dark);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
@@ -293,7 +293,7 @@ html {
   overflow-y: auto;
   border: 1px solid #dbe4f0;
   border-radius: 16px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   box-shadow: 0 20px 45px rgba(15, 23, 42, 0.16);
   padding: 0.7rem;
 }
@@ -362,7 +362,7 @@ html {
   gap: 0.65rem;
   border: 1px solid #bfdbfe;
   border-radius: 999px;
-  background: #eff6ff;
+  background: var(--mui-primary-50);
   color: #0f172a;
   padding: 0.48rem 0.55rem 0.48rem 0.85rem;
 }
@@ -391,8 +391,8 @@ html {
   justify-content: center;
   border: 0;
   border-radius: 999px;
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: var(--mui-primary-50);
+  color: var(--mui-primary-dark);
   font-size: 0.82rem;
   font-weight: 800;
   line-height: 1;

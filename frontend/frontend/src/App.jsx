@@ -1,9 +1,8 @@
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy, useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AdminLayout from "./layouts/AdminLayout";
 import VendorLayout from "./layouts/VendorLayout";
 import { adminPhpRoutes } from "./adminPhpRoutes";
-import PageLoader from "./components/common/PageLoader";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import VendorProtectedRoute from "./routes/VendorProtectedRoute";
 import LoginPage from "./pages/common/LoginPage";
@@ -11,6 +10,8 @@ import VendorLoginPage from "./pages/common/VendorLoginPage";
 import CustomerActivationPage from "./pages/common/CustomerActivationPage";
 import UnauthorizedPage from "./pages/common/UnauthorizedPage";
 import PublicEmployeeFormPage from "./pages/public/PublicEmployeeFormPage";
+import PublicPaymentLinkPage from "./pages/public/PublicPaymentLinkPage";
+import AccessLockGate from "./components/system/AccessLockGate";
 import RouteProgress, {
   beginRouteProgress,
   endRouteProgress,
@@ -25,6 +26,15 @@ import CustomerPaymentPage from "./pages/customer/CustomerPaymentPage";
 import CustomerPaymentHistoryPage from "./pages/customer/CustomerPaymentHistoryPage";
 import CustomerChatPage from "./pages/customer/CustomerChatPage";
 import CustomerStatusPage from "./pages/customer/CustomerStatusPage";
+import CustomerDashboardPage from "./pages/customer/CustomerDashboardPage";
+import CustomerQuotationsPage from "./pages/customer/CustomerQuotationsPage";
+import CustomerOrdersPage from "./pages/customer/CustomerOrdersPage";
+import CustomerDesignApprovalPage from "./pages/customer/CustomerDesignApprovalPage";
+import CustomerProductionTrackingPage from "./pages/customer/CustomerProductionTrackingPage";
+import CustomerDocumentsPage from "./pages/customer/CustomerDocumentsPage";
+import CustomerSupportPage from "./pages/customer/CustomerSupportPage";
+import CustomerProfilePage from "./pages/customer/CustomerProfilePage";
+import CustomerSettingsPage from "./pages/customer/CustomerSettingsPage";
 
 const adminPageModules = import.meta.glob("./pages/admin/*Page.jsx");
 
@@ -97,22 +107,41 @@ const adminOnlyPaths = new Set([
   "flow",
 ]);
 
+// Route-level waits render nothing rather than a centered spinner: the layout stays
+// on screen and RouteProgress's top bar signals the load, so content appears in place
+// instead of the page flashing a spinner on every refresh.
 function RouteFallback() {
   useEffect(() => {
     beginRouteProgress();
     return () => endRouteProgress();
   }, []);
-  return <PageLoader />;
+  return null;
 }
 
 function RoleRedirect() {
-  const { isAuthenticated, user, loading } = useAuth();
+  const { isAuthenticated, user, loading, logout } = useAuth();
   const { allowedPages, loading: pageAccessLoading } = usePageAccess();
-  if (loading) return <PageLoader />;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (pageAccessLoading) return <PageLoader />;
+  const loggedOutRef = useRef(false);
+  const ready = !loading && isAuthenticated && !pageAccessLoading;
   const role = String(user?.role || "").toUpperCase();
-  return <Navigate to={getDefaultLandingPath(role, allowedPages)} replace />;
+  const landingPath = ready ? getDefaultLandingPath(role, allowedPages) : null;
+
+  // A resolved-but-authenticated session that can't land anywhere means the
+  // stored token/session is stale or broken (or page access failed to load) —
+  // treat it as an invalid session and bounce to /login instead of stranding
+  // the user on a dead-end Unauthorized page.
+  useEffect(() => {
+    if (landingPath === "/unauthorized" && !loggedOutRef.current) {
+      loggedOutRef.current = true;
+      logout();
+    }
+  }, [landingPath, logout]);
+
+  if (loading) return null;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (pageAccessLoading) return null;
+  if (landingPath === "/unauthorized") return null;
+  return <Navigate to={landingPath} replace />;
 }
 
 function resolveLazyComponent(componentName) {
@@ -158,18 +187,19 @@ function getRouteElement(routePath, componentName) {
 function PageVisibleRoute({ children, routePath }) {
   const { canAccessRoute, loading } = usePageAccess();
   const location = useLocation();
-  if (loading) return <PageLoader />;
+  if (loading) return null;
   const pathToCheck = location?.pathname || routePath;
   return canAccessRoute(pathToCheck) ? children : <Navigate to="/unauthorized" replace />;
 }
 
 export default function App() {
   return (
-    <>
+    <AccessLockGate>
       <BootstrapInitializer />
       <RouteProgress />
       <Routes>
         <Route path="/employee-form/:token" element={<PublicEmployeeFormPage />} />
+        <Route path="/pay/:token" element={<PublicPaymentLinkPage />} />
         <Route path="/activate" element={<CustomerActivationPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/vendor-login" element={<VendorLoginPage />} />
@@ -235,11 +265,21 @@ export default function App() {
           path="/portal"
           element={<CustomerLayout />}
         >
+          <Route index element={<CustomerDashboardPage />} />
+          <Route path="dashboard" element={<CustomerDashboardPage />} />
+          <Route path="quotations" element={<CustomerQuotationsPage />} />
+          <Route path="orders" element={<CustomerOrdersPage />} />
+          <Route path="artwork-approval" element={<CustomerDesignApprovalPage />} />
+
           <Route path="invoice" element={<CustomerInvoicePage />} />
           <Route path="payment" element={<CustomerPaymentPage />} />
           <Route path="payment-history" element={<CustomerPaymentHistoryPage />} />
           <Route path="chat" element={<CustomerChatPage />} />
           <Route path="status" element={<CustomerStatusPage />} />
+          <Route path="documents" element={<CustomerDocumentsPage />} />
+          <Route path="support" element={<CustomerSupportPage />} />
+          <Route path="profile" element={<CustomerProfilePage />} />
+          <Route path="settings" element={<CustomerSettingsPage />} />
         </Route>
         <Route path="/" element={<AdminLayout />}>
           <Route index element={<RoleRedirect />} />
@@ -256,6 +296,6 @@ export default function App() {
           />
         </Route>
       </Routes>
-    </>
+    </AccessLockGate>
   );
 }

@@ -240,21 +240,11 @@ public class EmployeeService {
             String normalizedDepartment = trimToNull(department);
             String normalizedTeam = trimToNull(team);
 
-            // Only active users should block an employee from appearing in the dropdown.
-            Set<String> userEmails = userRepository.findByIsDeletedFalse()
-                    .stream()
-                    .filter(User::isActive)
-                    .filter(user -> user.getActivationStatus() == ActivationStatus.ACTIVE)
-                    .filter(user -> user.getEmail() != null && !user.getEmail().trim().isEmpty())
-                    .map(user -> user.getEmail().toLowerCase().trim())
-                    .collect(Collectors.toSet());
-
-            // Get all non-deleted verified employees and filter out those with existing user accounts
+            // Get all non-deleted verified employees matching the requested scope.
             return employeeRepository.findByDeletedFalseOrderByIdDesc()
                     .stream()
                     .filter(emp -> emp.getProfileStatus() == EmployeeProfileStatus.VERIFIED)
                     .filter(emp -> resolveEmployeeEmail(emp) != null)
-                    .filter(emp -> !userEmails.contains(resolveEmployeeEmail(emp)))
                     .filter(emp -> matchesHeadOfficeId(emp.getHeadOfficeId(), normalizedHeadOfficeId))
                     .filter(emp -> matchesId(emp.getBranchId(), normalizedBranchId))
                     .filter(emp -> matchesId(emp.getDepartmentMasterId(), normalizedDepartmentId))

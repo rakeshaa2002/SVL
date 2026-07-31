@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getSalesOrders, getPaymentsForOrder } from "../../api/leadsApi";
-import { getCustomerLead } from "../../api/customerApi";
+import { getCustomerLead, getCustomerOrders, getCustomerPayments } from "../../api/customerApi";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 
 export default function CustomerInvoicePage() {
@@ -20,7 +19,7 @@ export default function CustomerInvoicePage() {
     setLoading(true);
     try {
       const [orders, leadData] = await Promise.all([
-        getSalesOrders(),
+        getCustomerOrders(),
         getCustomerLead()
       ]);
       setLead(leadData);
@@ -39,7 +38,8 @@ export default function CustomerInvoicePage() {
   const selectOrder = async (order) => {
     setSalesOrder(order);
     try {
-      const pays = await getPaymentsForOrder(order.id);
+      const allPayments = await getCustomerPayments();
+      const pays = allPayments.filter(p => p.salesOrderId === order.id);
       setPayments(pays);
     } catch (e) {
       console.error(e);

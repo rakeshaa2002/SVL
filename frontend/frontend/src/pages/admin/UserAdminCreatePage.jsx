@@ -555,7 +555,7 @@ export default function UserAdminCreatePage() {
           padding: 0.9rem 1rem;
           border: 1px solid #dbe3ec;
           border-radius: 1rem;
-          background: #ffffff;
+          background: var(--bs-card-bg, #ffffff);
           text-align: left;
         }
         .user-admin-create-page .wizard-step-button.is-active {
@@ -594,7 +594,7 @@ export default function UserAdminCreatePage() {
         .user-admin-create-page .wizard-summary-card {
           border: 1px solid #e7ecf2;
           border-radius: 1rem;
-          background: #ffffff;
+          background: var(--bs-card-bg, #ffffff);
           padding: 1.5rem;
           height: 100%;
         }

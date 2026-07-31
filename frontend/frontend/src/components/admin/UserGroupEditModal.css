@@ -36,7 +36,7 @@
   border: 1px solid #eef2f7;
   border-radius: 1rem;
   overflow: hidden;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
 }
 
 .user-group-members-table table {

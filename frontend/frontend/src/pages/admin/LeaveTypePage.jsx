@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   getLeaveTypes,
   createLeaveType,
@@ -10,6 +12,88 @@ import { useToast } from "../../components/system/ToastProvider";
 import PageSizeSelector from "../../components/admin/PageSizeSelector";
 
 const INITIAL_FORM = { name: "", daysPerYear: "", enabled: true };
+
+const EXPORT_COLUMNS = [
+  { key: "name", label: "Leave Type", get: (r) => r.name || "-" },
+  { key: "daysPerYear", label: "Days / Year", get: (r) => (r.daysPerYear ?? "-") },
+  { key: "status", label: "Status", get: (r) => (r.enabled !== false ? "Active" : "Inactive") },
+];
+
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportLeaveTypesExcel(rows, columns) {
+  const escapeXml = (unsafe) =>
+    String(unsafe ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const headerHtml = `      <tr>${columns.map((c) => `<th>${escapeXml(c.label)}</th>`).join("")}</tr>`;
+  const rowsHtml = rows.map(
+    (row) => `      <tr>${columns.map((c) => `<td>${escapeXml(c.get(row))}</td>`).join("")}</tr>`
+  ).join("\n");
+
+  const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>Leave Types</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+  downloadTextFile(`leave-types-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+}
+
+function exportLeaveTypesPdf(rows, columns) {
+  const doc = new jsPDF({ orientation: columns.length > 5 ? "landscape" : "portrait", unit: "pt", format: "a4" });
+  doc.setFontSize(14);
+  doc.text("Leave Types List", 40, 40);
+  doc.setFontSize(10);
+  doc.text(`Generated: ${new Date().toLocaleString()}`, 40, 58);
+
+  autoTable(doc, {
+    startY: 70,
+    head: [columns.map((c) => c.label)],
+    body: rows.map((row) => columns.map((c) => c.get(row))),
+    theme: "striped",
+    styles: { fontSize: 9, cellPadding: 6 },
+    headStyles: { fillColor: [59, 130, 246] },
+  });
+
+  doc.save(`leave-types-${Date.now()}.pdf`);
+}
 
 export default function LeaveTypePage() {
   const { showSuccess, showError } = useToast();
@@ -32,6 +116,13 @@ export default function LeaveTypePage() {
   const [addForm, setAddForm] = useState(INITIAL_FORM);
   const [editForm, setEditForm] = useState(INITIAL_FORM);
   const [editId, setEditId] = useState(null);
+
+  // Export
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormat, setExportFormat] = useState("pdf");
+  const [exportCols, setExportCols] = useState(() =>
+    Object.fromEntries(EXPORT_COLUMNS.map((c) => [c.key, true]))
+  );
 
   /* ─── Data fetch ──────────────────────────────────────────────────────── */
   const load = async () => {
@@ -74,6 +165,22 @@ export default function LeaveTypePage() {
   const clampedPage = Math.min(Math.max(1, page), totalPages);
   const pageOffset = (clampedPage - 1) * pageSize;
   const pagedRows = filtered.slice(pageOffset, pageOffset + pageSize);
+
+  const toggleExportCol = (key) => {
+    setExportCols((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const activeExportColumns = EXPORT_COLUMNS.filter((c) => exportCols[c.key]);
+
+  const runCustomExport = () => {
+    if (activeExportColumns.length === 0) return;
+    if (exportFormat === "excel") {
+      exportLeaveTypesExcel(filtered, activeExportColumns);
+    } else {
+      exportLeaveTypesPdf(filtered, activeExportColumns);
+    }
+    setShowExportModal(false);
+  };
 
   /* ─── Add ─────────────────────────────────────────────────────────────── */
   const openAdd = () => {
@@ -268,6 +375,31 @@ export default function LeaveTypePage() {
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
+            </div>
+
+            {/* Export */}
+            <div className="dropdown">
+              <button className="btn btn-white border d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
+                <i className="ti ti-download text-muted" />Export
+              </button>
+              <ul className="dropdown-menu dropdown-menu-end p-2">
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportLeaveTypesPdf(filtered, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-pdf me-1 text-danger" />Export as PDF
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportLeaveTypesExcel(filtered, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-xls me-1 text-success" />Export as Excel
+                  </button>
+                </li>
+                <li><hr className="dropdown-divider" /></li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => setShowExportModal(true)}>
+                    <i className="ti ti-columns me-1 text-primary" />Custom Column Export...
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
 
@@ -600,6 +732,63 @@ export default function LeaveTypePage() {
                     disabled={saving}
                   >
                     {saving ? "Deleting..." : "Delete"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="modal-backdrop fade show" style={{ zIndex: 1040 }} />
+        </>
+      )}
+
+      {/* ── Custom Column Export Modal ──────────────────────────────────── */}
+      {showExportModal && (
+        <>
+          <div className="modal fade show" style={{ display: "block", zIndex: 1060 }} tabIndex="-1">
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content border-0 shadow-lg" style={{ borderRadius: 14 }}>
+                <div className="modal-header bg-light">
+                  <h5 className="modal-title fw-bold" style={{ color: "#334155" }}>Custom Column Export</h5>
+                  <button type="button" className="btn-close" onClick={() => setShowExportModal(false)} />
+                </div>
+                <div className="modal-body p-4">
+                  <p className="text-muted fs-13 mb-3">Choose which columns to include, then export the current filtered list ({filtered.length} {filtered.length === 1 ? "row" : "rows"}).</p>
+
+                  <div className="row mb-3">
+                    {EXPORT_COLUMNS.map((col) => (
+                      <div className="col-6 mb-2" key={col.key}>
+                        <div className="form-check">
+                          <input
+                            className="form-check-input"
+                            type="checkbox"
+                            id={`export-col-${col.key}`}
+                            checked={!!exportCols[col.key]}
+                            onChange={() => toggleExportCol(col.key)}
+                          />
+                          <label className="form-check-label" htmlFor={`export-col-${col.key}`}>
+                            {col.label}
+                          </label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <label className="form-label fw-semibold">Format</label>
+                  <div className="d-flex gap-3">
+                    <div className="form-check">
+                      <input className="form-check-input" type="radio" name="exportFormat" id="export-format-pdf" checked={exportFormat === "pdf"} onChange={() => setExportFormat("pdf")} />
+                      <label className="form-check-label" htmlFor="export-format-pdf">PDF</label>
+                    </div>
+                    <div className="form-check">
+                      <input className="form-check-input" type="radio" name="exportFormat" id="export-format-excel" checked={exportFormat === "excel"} onChange={() => setExportFormat("excel")} />
+                      <label className="form-check-label" htmlFor="export-format-excel">Excel</label>
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer border-0 p-3 bg-light">
+                  <button type="button" className="btn btn-light" style={{ borderRadius: 8, fontWeight: "600" }} onClick={() => setShowExportModal(false)}>Cancel</button>
+                  <button type="button" className="btn btn-primary" style={{ borderRadius: 8, fontWeight: "600", backgroundColor: "#3b82f6", borderColor: "#3b82f6" }} onClick={runCustomExport} disabled={activeExportColumns.length === 0}>
+                    <i className="ti ti-download me-1" />Export
                   </button>
                 </div>
               </div>

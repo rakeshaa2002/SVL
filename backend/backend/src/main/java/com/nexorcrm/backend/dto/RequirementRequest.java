@@ -25,6 +25,10 @@ public class RequirementRequest {
     private LocalDate deliveryDate;
     private String specialInstructions;
 
+    // Assignment
+    private Long ownerId;
+    private String ownerName;
+
     // Getters and Setters
 
     public Long getLeadId() { return leadId; }
@@ -72,6 +76,14 @@ public class RequirementRequest {
     public LocalDate getDeliveryDate() { return deliveryDate; }
     public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
 
+
+
     public String getSpecialInstructions() { return specialInstructions; }
     public void setSpecialInstructions(String specialInstructions) { this.specialInstructions = specialInstructions; }
+
+    public Long getOwnerId() { return ownerId; }
+    public void setOwnerId(Long ownerId) { this.ownerId = ownerId; }
+
+    public String getOwnerName() { return ownerName; }
+    public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
 }

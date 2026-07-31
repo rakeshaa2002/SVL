@@ -75,6 +75,23 @@
   --spinner-border-width: 2px;
 }
 
+/*
+ * Pages must not flash a large centred spinner while opening or refreshing —
+ * content appears in place instead, with the RouteProgress bar at the top of the
+ * window signalling the load.
+ *
+ * The React <LoadingSpinner size="page"> path is suppressed in the component itself.
+ * This rule covers the ~29 pages that render Bootstrap's .spinner-border markup
+ * directly, which never passes through that component. Only the full-size variant is
+ * hidden; .spinner-border-sm is left alone because it marks inline/button busy states
+ * (a Save button that shows nothing while saving looks broken).
+ *
+ * To opt a specific spinner back in, give it .spinner-border-sm or a bespoke class.
+ */
+.spinner-border:not(.spinner-border-sm) {
+  display: none;
+}
+
 .loading-overlay {
   position: fixed;
   inset: 0;

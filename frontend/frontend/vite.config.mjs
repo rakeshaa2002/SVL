@@ -7,15 +7,15 @@ export default defineConfig({
     host: "localhost",
     port: 5173,
     strictPort: true,
-    hmr: {
-      protocol: "wss",
-      host: "erp.svlpackaging.com",
-    },
+    // hmr: {
+    //   protocol: "wss",
+    //   host: "erp.svlpackaging.com",
+    // },
     proxy: {
       "/api": {
-        target: "http://localhost:8082",
+        target: "https://erp.svlpackaging.com",
         changeOrigin: true,
-        secure: false,
+        secure: true,
       },
     },
   },

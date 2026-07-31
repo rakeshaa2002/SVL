@@ -39,7 +39,19 @@ const InvoiceReportPage = () => {
 
 						</div>
 						<div className="head-icons ms-2">
-							<Link to="#" className="" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-original-title="Collapse" id="collapse-header">
+							<Link
+								to="#"
+								className=""
+								data-bs-toggle="tooltip"
+								data-bs-placement="top"
+								data-bs-original-title="Collapse"
+								id="collapse-header"
+								onClick={(e) => {
+									e.preventDefault();
+									e.currentTarget.classList.toggle("active");
+									document.body.classList.toggle("header-collapse");
+								}}
+							>
 								<i className="ti ti-chevrons-up"></i>
 							</Link>
 						</div>
@@ -47,7 +59,7 @@ const InvoiceReportPage = () => {
 				</div>
 				{/* /Breadcrumb */}
 
-				<div className="row">
+				<div className="row collapsible-stats-row">
 
 					{/* Total Exponses */}
 					<div className="col-xl-7 d-flex">

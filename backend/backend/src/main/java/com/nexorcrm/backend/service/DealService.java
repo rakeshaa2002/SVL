@@ -47,7 +47,7 @@ import java.util.UUID;
 public class DealService {
 
     private static final Logger logger = LoggerFactory.getLogger(DealService.class);
-    private static final Set<String> DEAL_RECORD_PAGE_KEYS = Set.of("deals", "design", "production");
+    private static final Set<String> DEAL_RECORD_PAGE_KEYS = Set.of("deals", "design", "production", "delivery");
 
     @Value("${app.upload-dir:uploads}")
     private String uploadDir;
@@ -309,6 +309,11 @@ public class DealService {
                 deal.setProductionAssignedToUserId(Long.valueOf(String.valueOf(updates.get("productionAssignedToUserId"))));
             } catch (Exception ignored) {}
         }
+        if (updates.containsKey("deliveryAssignedToUserId") && updates.get("deliveryAssignedToUserId") != null) {
+            try {
+                deal.setDeliveryAssignedToUserId(Long.valueOf(String.valueOf(updates.get("deliveryAssignedToUserId"))));
+            } catch (Exception ignored) {}
+        }
         if (updates.containsKey("budgetInvoiceSent") && updates.get("budgetInvoiceSent") != null) {
             deal.setBudgetInvoiceSent(Boolean.parseBoolean(String.valueOf(updates.get("budgetInvoiceSent"))));
         }
@@ -368,8 +373,17 @@ public class DealService {
         if ("production".equalsIgnoreCase(newStatus) && deal.getSourceLeadId() != null) {
             assignProductionRequest(deal.getSourceLeadId());
         }
-        
-        // Re-fetch so the response includes any fields set by assignDesignRequest / assignProductionRequest
+
+        // Auto-assign delivery employee from the Deal Flow "Delivery" group (round-robin)
+        if ("delivery".equalsIgnoreCase(newStatus)) {
+            deal.setDeliveryStatus("Pending");
+            dealRepository.save(deal);
+            if (deal.getSourceLeadId() != null) {
+                assignDeliveryRequest(deal.getSourceLeadId());
+            }
+        }
+
+        // Re-fetch so the response includes any fields set by assignDesignRequest / assignProductionRequest / assignDeliveryRequest
         Deal latest = dealRepository.findByIdAndDeletedFalse(id).orElse(saved);
         return toResponse(latest);
     }
@@ -695,6 +709,74 @@ public class DealService {
         }
     }
 
+    /**
+     * When a deal's status changes to "Delivery", assigns the delivery request
+     * to an employee from the Deal Flow "Delivery" group — round-robin.
+     * The assigned user ID is persisted on the source lead's deliveryOwnerId field
+     * (which toResponse() reads to populate deliveryAssignedToUserId).
+     */
+    public void assignDeliveryRequest(Long sourceLeadId) {
+        if (sourceLeadId == null) return;
+        try {
+            var flowResponse = dealFlowService.getFlow();
+            List<Map<String, Object>> rules = flowResponse.getRules();
+            if (rules == null || rules.isEmpty()) return;
+
+            Long handledByGroupId = null;
+            for (Map<String, Object> rule : rules) {
+                if (rule == null) continue;
+                Object statusVal = rule.get("status");
+                if (statusVal != null && statusVal.toString().trim().equalsIgnoreCase("Delivery")) {
+                    Object groupIdVal = rule.get("handledByGroupId");
+                    if (groupIdVal != null) {
+                        handledByGroupId = Long.parseLong(groupIdVal.toString());
+                        break;
+                    }
+                }
+            }
+            if (handledByGroupId == null) return;
+
+            List<UserGroupMember> eligibleMembers = userGroupMemberRepository
+                    .findByGroup_IdAndUser_RoleAndUser_ActivationStatusAndUser_ActiveTrueAndUser_IsDeletedFalseOrderByUserUsernameAsc(
+                            handledByGroupId, Role.EMPLOYEE, ActivationStatus.ACTIVE);
+            if (eligibleMembers.isEmpty()) return;
+
+            List<User> candidates = eligibleMembers.stream()
+                    .map(UserGroupMember::getUser).filter(Objects::nonNull).toList();
+            Set<Long> candidateIdSet = new HashSet<>(candidates.stream().map(User::getId).toList());
+
+            Long rememberedDeliveryUserId = leadRepository.findByIdAndDeletedFalse(sourceLeadId)
+                    .map(Lead::getDeliveryOwnerId)
+                    .orElse(null);
+
+            User assignedUser = resolvePreferredFlowAssignee(
+                    candidates,
+                    candidateIdSet,
+                    null,
+                    rememberedDeliveryUserId,
+                    dealRepository.findByDeletedFalseAndDeliveryAssignedToUserIdIsNotNullOrderByConvertedAtDesc()
+                            .stream()
+                            .map(Deal::getDeliveryAssignedToUserId)
+                            .filter(Objects::nonNull)
+                            .filter(candidateIdSet::contains)
+                            .findFirst()
+                            .orElse(null)
+            );
+
+            final Long assignedUserId = assignedUser.getId();
+            leadRepository.findByIdAndDeletedFalse(sourceLeadId).ifPresent(lead -> {
+                lead.setDeliveryOwnerId(assignedUserId);
+                leadRepository.save(lead);
+            });
+            dealRepository.findBySourceLeadIdAndDeletedFalse(sourceLeadId).ifPresent(deal -> {
+                deal.setDeliveryAssignedToUserId(assignedUserId);
+                dealRepository.save(deal);
+            });
+        } catch (Exception e) {
+            logger.warn("Failed to assign delivery request round-robin: " + e.getMessage(), e);
+        }
+    }
+
     private User resolvePreferredFlowAssignee(
             List<User> candidates,
             Set<Long> candidateIdSet,
@@ -756,14 +838,23 @@ public class DealService {
         Set<Long> visibleGroupIds = resolveVisibleDealGroupIds(actor);
         List<Deal> prodDeals = dealRepository.findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc("Production");
         List<Deal> designPlusProductionDeals = dealRepository.findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc("Design + Production");
+        List<Deal> stockRequestDeals = dealRepository.findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc("Stock Request");
+        List<Deal> accountsReviewDeals = dealRepository.findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc("Accounts Review");
+        List<Deal> approvalDeals = dealRepository.findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc("Approval");
+        List<Deal> rejectedDeals = dealRepository.findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc("Rejected");
         List<Deal> all = new java.util.ArrayList<>();
         all.addAll(prodDeals);
         all.addAll(designPlusProductionDeals);
+        all.addAll(stockRequestDeals);
+        all.addAll(accountsReviewDeals);
+        all.addAll(approvalDeals);
+        all.addAll(rejectedDeals);
         all.sort(java.util.Comparator.comparing(Deal::getConvertedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
-        return all.stream()
+        List<DealResponse> result = all.stream()
                 .filter(d -> canViewProductionRequest(actor, d, visibleGroupIds))
                 .map(this::toResponse)
                 .toList();
+        return result;
     }
 
     public void syncInvoiceDataToDeals(Long sourceLeadId, String invoiceData, java.math.BigDecimal cgstPercent, java.math.BigDecimal sgstPercent) {
@@ -832,7 +923,13 @@ public class DealService {
             throw new AccessDeniedException("You do not have permission to access deals");
         }
         if (actor.getRole() == Role.EMPLOYEE && findDealVisibleGroupsForActor(actor).isEmpty()) {
-            throw new AccessDeniedException("No deal-accessible group is assigned to your account");
+            boolean inFlowGroup = isUserInFlowGroupForStatus(actor, "Design")
+                    || isUserInFlowGroupForStatus(actor, "Design + Production")
+                    || isUserInFlowGroupForStatus(actor, "Production")
+                    || isUserInFlowGroupForStatus(actor, "Delivery");
+            if (!inFlowGroup) {
+                throw new AccessDeniedException("No deal-accessible group is assigned to your account");
+            }
         }
         return actor;
     }
@@ -846,8 +943,12 @@ public class DealService {
         // Auto-transition to Delivery when production is ready
         if ("Ready for Delivery".equalsIgnoreCase(workStatus)) {
             deal.setStatus("Delivery");
+            deal.setDeliveryStatus("Pending");
             dealRepository.save(deal);
             sendDeliveryEmailToCustomer(deal);
+            if (deal.getSourceLeadId() != null) {
+                assignDeliveryRequest(deal.getSourceLeadId());
+            }
         } else {
             dealRepository.save(deal);
         }
@@ -857,22 +958,65 @@ public class DealService {
     @Transactional(readOnly = true)
     public List<DealResponse> listDeliveryRequests(String actorPrincipal) {
         User actor = assertAccess(actorPrincipal);
-        return dealRepository.findByDeletedFalseOrderByConvertedAtDesc().stream()
-                .filter(d -> "Delivery".equalsIgnoreCase(d.getStatus()) || "Delivered".equalsIgnoreCase(d.getStatus()))
-                .filter(d -> actor.getRole() == Role.SUPER_ADMIN || actor.getRole() == Role.ADMIN
-                        || actor.getRole() == Role.MANAGER)
+        Set<Long> visibleGroupIds = resolveVisibleDealGroupIds(actor);
+        List<Deal> deliveryDeals = dealRepository.findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc("Delivery");
+        List<Deal> deliveredDeals = dealRepository.findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc("Delivered");
+        List<Deal> all = new java.util.ArrayList<>();
+        all.addAll(deliveryDeals);
+        all.addAll(deliveredDeals);
+        all.sort(java.util.Comparator.comparing(Deal::getConvertedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        return all.stream()
+                .filter(d -> canViewDeliveryRequest(actor, d, visibleGroupIds))
                 .map(this::toResponse)
                 .toList();
     }
 
-    public DealResponse markDelivered(Long id, String actorPrincipal) {
+    /**
+     * Progresses the delivery sub-status (Pending -> Dispatched -> Out for Delivery -> Delivered / Failed).
+     * Allowed for admins/managers, or the employee the delivery is assigned to.
+     */
+    public DealResponse updateDeliveryStatus(Long id, String status, String actorPrincipal) {
+        User actor = assertAccess(actorPrincipal);
+        Deal deal = dealRepository.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new EntityNotFoundException("Deal not found"));
+        boolean isAdminLike = actor.getRole() == Role.SUPER_ADMIN || actor.getRole() == Role.ADMIN
+                || actor.getRole() == Role.MANAGER;
+        if (!isAdminLike && !canEditDeal(actor, deal)) {
+            throw new AccessDeniedException("You do not have permission to update this delivery");
+        }
+        // Final "Delivered" must go through markDelivered, which enforces the pending-amount check;
+        // operations staff can self-serve every other stage (Dispatched, Out for Delivery, Failed, ...).
+        if (!isAdminLike && "Delivered".equalsIgnoreCase(status)) {
+            throw new AccessDeniedException("Only admins or managers can mark a delivery as delivered");
+        }
+
+        deal.setDeliveryStatus(status);
+        if ("Dispatched".equalsIgnoreCase(status)) {
+            deal.setDispatchedAt(java.time.LocalDateTime.now());
+        } else if ("Delivered".equalsIgnoreCase(status)) {
+            deal.setDeliveredAt(java.time.LocalDateTime.now());
+            deal.setStatus("Delivered");
+        }
+        Deal saved = dealRepository.save(deal);
+        createSourceLeadLog(saved, "Delivery status changed to " + status, actor);
+        return toResponse(saved);
+    }
+
+    public DealResponse markDelivered(Long id, boolean force, String actorPrincipal) {
         User actor = assertAccess(actorPrincipal);
         if (actor.getRole() != Role.SUPER_ADMIN && actor.getRole() != Role.ADMIN && actor.getRole() != Role.MANAGER) {
             throw new AccessDeniedException("Only admins or managers can mark a deal as delivered");
         }
         Deal deal = dealRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new EntityNotFoundException("Deal not found"));
+
+        if (!force && deal.getRemainingAmount() != null && deal.getRemainingAmount().compareTo(java.math.BigDecimal.ZERO) > 0) {
+            throw new IllegalArgumentException("Pending amount exists. Requires confirmation.");
+        }
+
         deal.setStatus("Delivered");
+        deal.setDeliveryStatus("Delivered");
+        deal.setDeliveredAt(java.time.LocalDateTime.now());
         dealRepository.save(deal);
         createSourceLeadLog(deal, "Order marked as delivered", actor);
         return toResponse(deal);
@@ -936,6 +1080,13 @@ public class DealService {
         r.setProductionAssignedToUserName(productionAssignedToName);
         r.setProductionAssignedToName(productionAssignedToName);
         r.setProductionWorkStatus(deal.getProductionWorkStatus());
+        r.setDeliveryAssignedToUserId(deal.getDeliveryAssignedToUserId());
+        r.setDeliveryAssignedToName(resolveUserDisplayName(deal.getDeliveryAssignedToUserId()));
+        r.setDeliveryStatus(deal.getDeliveryStatus());
+        r.setDispatchedAt(deal.getDispatchedAt());
+        r.setDeliveredAt(deal.getDeliveredAt());
+        r.setDeliveryProofFilePath(deal.getDeliveryProofFilePath());
+        r.setDeliveryNotes(deal.getDeliveryNotes());
         String reqType = deal.getRequirementType();
         String reqNotes = deal.getRequirementNotes();
         if ((reqType == null || reqType.isBlank() || reqNotes == null || reqNotes.isBlank()) && deal.getSourceLeadId() != null) {
@@ -1297,6 +1448,33 @@ public class DealService {
         return false;
     }
 
+    private boolean canViewDeliveryRequest(User actor, Deal deal, Set<Long> visibleGroupIds) {
+        if (actor.getRole() == Role.SUPER_ADMIN || actor.getRole() == Role.ADMIN || actor.getRole() == Role.MANAGER) {
+            return true;
+        }
+
+        // Allow any user whose visible groups include delivery page visibility
+        List<UserGroup> visibleGroups = findDealVisibleGroupsForActor(actor);
+        boolean hasDeliveryAccess = visibleGroups.stream()
+                .anyMatch(group -> parseCsv(group.getPageKeysCsv()).stream()
+                        .anyMatch(key -> "delivery".equalsIgnoreCase(key)));
+        if (hasDeliveryAccess) {
+            return true;
+        }
+
+        // Check if user is in the Delivery flow group
+        if (isUserInFlowGroupForStatus(actor, "Delivery")) {
+            return true;
+        }
+
+        // EMPLOYEE: also see if directly assigned to them
+        if (actor.getRole() == Role.EMPLOYEE) {
+            return Objects.equals(deal.getDeliveryAssignedToUserId(), actor.getId());
+        }
+
+        return false;
+    }
+
     private boolean canEditDeal(User actor, Deal deal) {
         if (actor.getRole() == Role.SUPER_ADMIN
                 || actor.getRole() == Role.ADMIN
@@ -1308,7 +1486,8 @@ public class DealService {
         }
         return Objects.equals(deal.getOwnerUserId(), actor.getId())
                 || Objects.equals(deal.getDesignAssignedToUserId(), actor.getId())
-                || Objects.equals(deal.getProductionAssignedToUserId(), actor.getId());
+                || Objects.equals(deal.getProductionAssignedToUserId(), actor.getId())
+                || Objects.equals(deal.getDeliveryAssignedToUserId(), actor.getId());
     }
 
     private void assertCanEditDeal(User actor, Deal deal) {

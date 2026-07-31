@@ -1,5 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   getServiceCategoriesPaged,
   createServiceCategory,
@@ -126,6 +128,62 @@ export default function ServiceCategoriesPage() {
     );
   }, [categories, searchText]);
 
+  const exportCsv = () => {
+    const targetRows = filteredCategories;
+    const headers = ["ID", "Name", "Status"];
+    const csvRows = targetRows.map((cat) => [
+      cat.id || "",
+      `"${String(cat.name || "").replace(/"/g, '""')}"`,
+      cat.isActive ? "Active" : "Inactive",
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...csvRows.map((e) => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `service-categories-${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const exportExcel = () => {
+    const targetRows = filteredCategories;
+    const headers = ["ID", "Name", "Status"];
+    const csvRows = targetRows.map((cat) => [
+      cat.id || "",
+      `"${String(cat.name || "").replace(/"/g, '""')}"`,
+      cat.isActive ? "Active" : "Inactive",
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join("\t"), ...csvRows.map((e) => e.join("\t"))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `service-categories-${Date.now()}.xls`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const exportPdf = () => {
+    const doc = new jsPDF();
+    doc.setFontSize(16);
+    doc.text("Service Categories Report", 14, 20);
+    const targetRows = filteredCategories;
+    const headers = ["ID", "Name", "Status"];
+    const body = targetRows.map((cat) => [
+      cat.id || "",
+      cat.name || "",
+      cat.isActive ? "Active" : "Inactive",
+    ]);
+    autoTable(doc, {
+      head: [headers],
+      body: body,
+      startY: 30,
+      styles: { fontSize: 9 },
+    });
+    doc.save(`service-categories-${Date.now()}.pdf`);
+  };
+
   return (
     <div className="container-fluid content">
       {/* Header Block */}
@@ -172,16 +230,47 @@ export default function ServiceCategoriesPage() {
         <div className="card-body">
           {/* Controls Bar */}
           <div className="leads-controls-bar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-            <div className="d-flex align-items-center gap-2 p-1 border" style={{ borderRadius: 12, backgroundColor: "#f8fafc", width: "100%", maxWidth: 350 }}>
-              <i className="ti ti-search text-muted ms-2" style={{ fontSize: "1.1rem" }} />
+            <div className="position-relative" style={{ width: "100%", maxWidth: 350 }}>
               <input
                 type="text"
-                className="form-control border-0 bg-transparent shadow-none"
+                className="form-control"
                 placeholder="Search service categories..."
-                style={{ height: 36, fontSize: "0.9rem" }}
+                style={{ height: 42, borderRadius: 10, paddingLeft: 38, fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
+              <i className="ti ti-search position-absolute text-muted" style={{ left: 14, top: "50%", transform: "translateY(-50%)", fontSize: "1.1rem", pointerEvents: "none" }} />
+            </div>
+
+            <div className="dropdown">
+              <button
+                className="btn btn-outline-export dropdown-toggle d-flex align-items-center gap-2"
+                type="button"
+                id="exportDropdownCat"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                style={{ height: 42, padding: "0 18px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", border: "1px solid #dee2e6", backgroundColor: "#fff" }}
+              >
+                <i className="ti ti-download" style={{ fontSize: "1rem" }} />
+                Export
+              </button>
+              <ul className="dropdown-menu shadow border-0" aria-labelledby="exportDropdownCat">
+                <li>
+                  <button className="dropdown-item py-2 text-start" onClick={exportExcel}>
+                    Excel
+                  </button>
+                </li>
+                <li>
+                  <button className="dropdown-item py-2 text-start" onClick={exportCsv}>
+                    CSV
+                  </button>
+                </li>
+                <li>
+                  <button className="dropdown-item py-2 text-start" onClick={exportPdf}>
+                    PDF
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
 
@@ -214,12 +303,12 @@ export default function ServiceCategoriesPage() {
                         <td className="text-end">
                           <div className="d-flex justify-content-end gap-2">
                             <button
-                              className="btn btn-sm btn-outline-primary"
-                              style={{ borderRadius: 8 }}
+                              className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1"
+                              style={{ padding: "0 10px",  borderRadius: 8 }}
                               onClick={() => handleEdit(category)}
                               title="Edit"
                             >
-                              <i className="ti ti-edit" />
+                              <i className="ti ti-edit" /><span>Edit</span>
                             </button>
                             <button
                               className="btn btn-sm btn-outline-danger"

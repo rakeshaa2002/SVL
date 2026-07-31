@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   getPrimarySources,
   createPrimarySource,
@@ -8,6 +10,86 @@ import {
 import { extractApiErrorMessage } from "../../utils/errorMessage";
 import { useToast } from "../../components/system/ToastProvider";
 import PageSizeSelector from "../../components/admin/PageSizeSelector";
+
+const EXPORT_COLUMNS = [
+  { key: "name", label: "Source Name", get: (r) => r.name || r.sourceName || r.primarySource || "-" },
+];
+
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportPrimarySourcesExcel(rows, columns) {
+  const escapeXml = (unsafe) =>
+    String(unsafe ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const headerHtml = `      <tr>${columns.map((c) => `<th>${escapeXml(c.label)}</th>`).join("")}</tr>`;
+  const rowsHtml = rows.map(
+    (row) => `      <tr>${columns.map((c) => `<td>${escapeXml(c.get(row))}</td>`).join("")}</tr>`
+  ).join("\n");
+
+  const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>Primary Sources</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+  downloadTextFile(`primary-sources-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+}
+
+function exportPrimarySourcesPdf(rows, columns) {
+  const doc = new jsPDF({ orientation: columns.length > 5 ? "landscape" : "portrait", unit: "pt", format: "a4" });
+  doc.setFontSize(14);
+  doc.text("Primary Sources List", 40, 40);
+  doc.setFontSize(10);
+  doc.text(`Generated: ${new Date().toLocaleString()}`, 40, 58);
+
+  autoTable(doc, {
+    startY: 70,
+    head: [columns.map((c) => c.label)],
+    body: rows.map((row) => columns.map((c) => c.get(row))),
+    theme: "striped",
+    styles: { fontSize: 9, cellPadding: 6 },
+    headStyles: { fillColor: [59, 130, 246] },
+  });
+
+  doc.save(`primary-sources-${Date.now()}.pdf`);
+}
 
 function PrimarySourcePage() {
   const { showSuccess, showError } = useToast();
@@ -23,6 +105,13 @@ function PrimarySourcePage() {
   const [searchText, setSearchText] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  // Export
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormat, setExportFormat] = useState("pdf");
+  const [exportCols, setExportCols] = useState(() =>
+    Object.fromEntries(EXPORT_COLUMNS.map((c) => [c.key, true]))
+  );
 
   const load = async () => {
     setLoading(true);
@@ -66,6 +155,22 @@ function PrimarySourcePage() {
     const start = (page - 1) * pageSize;
     return filteredRows.slice(start, start + pageSize);
   }, [filteredRows, page, pageSize]);
+
+  const toggleExportCol = (key) => {
+    setExportCols((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const activeExportColumns = EXPORT_COLUMNS.filter((c) => exportCols[c.key]);
+
+  const runCustomExport = () => {
+    if (activeExportColumns.length === 0) return;
+    if (exportFormat === "excel") {
+      exportPrimarySourcesExcel(filteredRows, activeExportColumns);
+    } else {
+      exportPrimarySourcesPdf(filteredRows, activeExportColumns);
+    }
+    setShowExportModal(false);
+  };
 
   const handleSave = async () => {
     if (!formName.trim()) {
@@ -142,6 +247,31 @@ function PrimarySourcePage() {
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
+            </div>
+
+            {/* Export */}
+            <div className="dropdown">
+              <button className="btn btn-white border d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
+                <i className="ti ti-download text-muted" />Export
+              </button>
+              <ul className="dropdown-menu dropdown-menu-end p-2">
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportPrimarySourcesPdf(filteredRows, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-pdf me-1 text-danger" />Export as PDF
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportPrimarySourcesExcel(filteredRows, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-xls me-1 text-success" />Export as Excel
+                  </button>
+                </li>
+                <li><hr className="dropdown-divider" /></li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => setShowExportModal(true)}>
+                    <i className="ti ti-columns me-1 text-primary" />Custom Column Export...
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
 

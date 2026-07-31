@@ -9,32 +9,37 @@ export default function LeadFilters({
   primaryOptions = [],
   resetFilters,
   applyFilters,
+  showStatus = true,
 }) {
   if (!filterOpen) return null;
+
+  const fieldColClass = showStatus ? "col-md-3" : "col-md-4";
 
   return (
     <div className="card border-0 shadow-sm filter-drawer-card mb-4" style={{ borderRadius: 14, backgroundColor: "#f8fafc" }}>
       <div className="card-body p-4">
         <div className="row g-3">
-          <div className="col-md-3">
-            <label className="form-label fw-semibold text-dark mb-2" style={{ fontSize: "0.88rem" }}>Status</label>
-            <select
-              className="form-select custom-filter-select"
-              style={{ height: 42, borderRadius: 8 }}
-              value={filters.status}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, status: e.target.value }))
-              }
-            >
-              <option value="">All Statuses</option>
-              {(leadFilters.leadStatuses || []).map((item) => (
-                <option key={item} value={item}>
-                  {formatStatusLabel(item)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="col-md-3">
+          {showStatus && (
+            <div className="col-md-3">
+              <label className="form-label fw-semibold text-dark mb-2" style={{ fontSize: "0.88rem" }}>Status</label>
+              <select
+                className="form-select custom-filter-select"
+                style={{ height: 42, borderRadius: 8 }}
+                value={filters.status}
+                onChange={(e) =>
+                  setFilters((prev) => ({ ...prev, status: e.target.value }))
+                }
+              >
+                <option value="">All Statuses</option>
+                {(leadFilters.leadStatuses || []).map((item) => (
+                  <option key={item} value={item}>
+                    {formatStatusLabel(item)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className={fieldColClass}>
             <label className="form-label fw-semibold text-dark mb-2" style={{ fontSize: "0.88rem" }}>Source</label>
             <select
               className="form-select custom-filter-select"
@@ -54,7 +59,7 @@ export default function LeadFilters({
                 ))}
             </select>
           </div>
-          <div className="col-md-3">
+          <div className={fieldColClass}>
             <label className="form-label fw-semibold text-dark mb-2" style={{ fontSize: "0.88rem" }}>Owner</label>
             <select
               className="form-select custom-filter-select"
@@ -72,7 +77,7 @@ export default function LeadFilters({
               ))}
             </select>
           </div>
-          <div className="col-md-3">
+          <div className={fieldColClass}>
             <label className="form-label fw-semibold text-dark mb-2" style={{ fontSize: "0.88rem" }}>Date Range</label>
             <select
               className="form-select custom-filter-select"

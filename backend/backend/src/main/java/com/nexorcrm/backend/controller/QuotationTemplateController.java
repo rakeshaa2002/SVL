@@ -47,4 +47,9 @@ public class QuotationTemplateController {
     public Map<String, Object> activate(@PathVariable Long id) {
         return service.activate(id);
     }
+
+    @PutMapping("/{id}/deactivate")
+    public Map<String, Object> deactivate(@PathVariable Long id) {
+        return service.deactivate(id);
+    }
 }

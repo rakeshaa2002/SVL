@@ -48,6 +48,10 @@ export const adminPhpRoutes = [
     component: "AttendanceEmployeePage",
   },
   {
+    path: "my-attendance",
+    component: "MyAttendancePage",
+  },
+  {
     path: "attendance-report",
     component: "AttendanceReportPage",
   },
@@ -769,6 +773,10 @@ export const adminPhpRoutes = [
   {
     path: "pages",
     component: "PagesPage",
+  },
+  {
+    path: "payment-accounts",
+    component: "PaymentAccountsPage",
   },
   {
     path: "payment-gateways",

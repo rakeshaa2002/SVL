@@ -91,17 +91,18 @@ public class AttendanceController {
         return attendanceService.getSummary(userId);
     }
 
-    // ── Admin / Manager: view all ──
+    // ── Admin only: view/edit everyone's attendance (MANAGER and below only ever see their own,
+    // via the /today, /history, /summary endpoints above) ──
 
     @GetMapping("/admin")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public List<AttendanceResponse> getAdminView(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return attendanceService.getAdminView(date);
     }
 
     @GetMapping("/admin/range")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public List<AttendanceResponse> getAdminRange(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
@@ -109,7 +110,7 @@ public class AttendanceController {
     }
 
     @PutMapping("/admin/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public ResponseEntity<AttendanceResponse> adminUpdateAttendance(
             @PathVariable Long id,
             @Valid @RequestBody AdminUpdateAttendanceRequest request) {
@@ -117,7 +118,7 @@ public class AttendanceController {
     }
 
     @PostMapping("/admin/allow-late-checkin")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public ResponseEntity<AttendanceResponse> allowLateCheckin(
             @RequestParam Long userId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
@@ -196,6 +197,12 @@ public class AttendanceController {
         return shiftService.getShiftsForEmployee(employeeId);
     }
 
+    @GetMapping("/employee-shifts/me")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER','TEAM_LEAD','EMPLOYEE')")
+    public List<EmployeeShiftResponse> getMyShifts(Authentication auth) {
+        return shiftService.getShiftsForEmployee(resolveEmployeeId(auth));
+    }
+
     // ── Helper ──
 
     private Long resolveUserId(Authentication auth) {
@@ -205,5 +212,14 @@ public class AttendanceController {
         User user = userRepository.findByEmailAndIsDeletedFalse(auth.getName().trim())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
         return user.getId();
+    }
+
+    private Long resolveEmployeeId(Authentication auth) {
+        if (auth == null || auth.getName() == null) {
+            throw new IllegalArgumentException("Not authenticated");
+        }
+        User user = userRepository.findByEmailAndIsDeletedFalse(auth.getName().trim())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        return user.getEmployeeId();
     }
 }

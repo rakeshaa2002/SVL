@@ -46,7 +46,7 @@
 }
 
 .service-type-child-row td {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
 }
 
 .service-type-toggle {

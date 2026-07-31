@@ -1,23 +1,60 @@
-import { useEffect, useState } from "react";
-import { getSalesOrders, recordPayment, createRazorpayOrder, verifyRazorpayPayment } from "../../api/leadsApi";
+import { useEffect, useRef, useState } from "react";
+import { getSalesOrders, recordPayment, createPaymentLink, getPaymentLinkStatus } from "../../api/leadsApi";
 import { uploadFileRecord } from "../../api/fileManagerApi";
 import { useToast } from "../../components/system/ToastProvider";
+
+const LINK_STATUS_LABELS = {
+  PENDING: { text: "Awaiting payment", className: "bg-warning-subtle text-warning-emphasis" },
+  SUBMITTED: { text: "Receipt submitted - pending verification", className: "bg-info-subtle text-info-emphasis" },
+  VERIFIED: { text: "Verified by accounts", className: "bg-success-subtle text-success-emphasis" },
+  REJECTED: { text: "Rejected by accounts", className: "bg-danger-subtle text-danger-emphasis" }
+};
 
 export default function CustomerPaymentPage() {
   const { showSuccess, showError } = useToast();
   const [salesOrders, setSalesOrders] = useState([]);
   const [salesOrder, setSalesOrder] = useState(null);
-  const [onlineAmount, setOnlineAmount] = useState("");
+  const [linkAmount, setLinkAmount] = useState("");
   const [manualAmount, setManualAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
   const [referenceNo, setReferenceNo] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [payingOnline, setPayingOnline] = useState(false);
+  const [generatingLink, setGeneratingLink] = useState(false);
+  const [paymentLink, setPaymentLink] = useState(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const pollRef = useRef(null);
 
   useEffect(() => {
     loadActiveOrders();
+    return () => clearInterval(pollRef.current);
   }, []);
+
+  // Poll while the payer still has to act, so the card reflects their progress without a reload.
+  useEffect(() => {
+    clearInterval(pollRef.current);
+    const token = paymentLink?.token;
+    if (!token || paymentLink.status === "VERIFIED") return undefined;
+
+    pollRef.current = setInterval(async () => {
+      try {
+        const latest = await getPaymentLinkStatus(token);
+        if (latest.status && latest.status !== paymentLink.status) {
+          setPaymentLink(latest);
+          if (latest.status === "SUBMITTED") {
+            showSuccess("Receipt received. The accounts team will verify it shortly.");
+          } else if (latest.status === "VERIFIED") {
+            showSuccess("Payment verified by the accounts team!");
+            loadActiveOrders();
+          }
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }, 8000);
+
+    return () => clearInterval(pollRef.current);
+  }, [paymentLink?.token, paymentLink?.status]);
 
   const loadActiveOrders = async () => {
     try {
@@ -33,9 +70,15 @@ export default function CustomerPaymentPage() {
   };
 
   const selectOrder = (order) => {
-    setSalesOrder(order);
+    setSalesOrder((prev) => {
+      if (prev && prev.id !== order.id) {
+        setPaymentLink(null);
+        setLinkCopied(false);
+      }
+      return order;
+    });
     const balance = order.totalAmount - order.paidAmount;
-    setOnlineAmount(balance > 0 ? balance : 0);
+    setLinkAmount(balance > 0 ? balance : 0);
     setManualAmount(balance > 0 ? balance : 0);
   };
 
@@ -47,82 +90,41 @@ export default function CustomerPaymentPage() {
     }
   };
 
-  const loadRazorpayScript = () => {
-    return new Promise((resolve) => {
-      if (window.Razorpay) {
-        resolve(true);
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
-
-  const handleOnlinePayment = async () => {
-    if (!onlineAmount || onlineAmount <= 0) {
+  const handleGeneratePaymentLink = async () => {
+    if (!linkAmount || linkAmount <= 0) {
       showError("Please enter a valid amount.");
       return;
     }
 
-    setPayingOnline(true);
+    setGeneratingLink(true);
+    setLinkCopied(false);
     try {
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded) {
-        showError("Failed to load payment gateway script. Please check your internet connection.");
-        setPayingOnline(false);
-        return;
-      }
-
-      const orderData = await createRazorpayOrder({
-        amount: Number(onlineAmount),
+      const link = await createPaymentLink({
+        amount: Number(linkAmount),
         leadId: salesOrder.leadId,
         salesOrderId: salesOrder.id
       });
-
-      const options = {
-        key: orderData.keyId,
-        amount: orderData.amount,
-        currency: orderData.currency,
-        name: "SVL CRM Payments",
-        description: `Payment for Sales Order #${salesOrder.id}`,
-        order_id: orderData.orderId,
-        handler: async function (response) {
-          try {
-            const verification = await verifyRazorpayPayment({
-              razorpayOrderId: response.razorpay_order_id,
-              razorpayPaymentId: response.razorpay_payment_id,
-              razorpaySignature: response.razorpay_signature,
-              salesOrderId: salesOrder.id
-            });
-            if (verification.status === "SUCCESS") {
-              showSuccess("Online Payment successful!");
-              loadActiveOrders();
-            } else {
-              showError("Payment verification failed.");
-            }
-          } catch (err) {
-            showError("Error verifying online payment.");
-          }
-        },
-        prefill: {
-          name: salesOrder.customerName || "",
-          email: salesOrder.customerEmail || "",
-          contact: salesOrder.customerMobile || ""
-        },
-        theme: {
-          color: "#3b82f6"
-        }
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.open();
+      if (!link.url) {
+        showError("Could not generate the payment link.");
+        return;
+      }
+      setPaymentLink(link);
+      showSuccess("Payment link generated. Open it to pay and upload your receipt.");
     } catch (err) {
-      showError("Failed to initiate online payment.");
+      showError("Failed to generate payment link.");
     } finally {
-      setPayingOnline(false);
+      setGeneratingLink(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    if (!paymentLink?.url) return;
+    try {
+      await navigator.clipboard.writeText(paymentLink.url);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch (err) {
+      showError("Could not copy the link. Please copy it manually.");
     }
   };
 
@@ -147,15 +149,11 @@ export default function CustomerPaymentPage() {
     try {
       let attachmentName = "";
       let attachmentPath = "";
-      let attachmentSize = 0;
-      let attachmentType = "";
 
       if (selectedFile) {
         const uploadRes = await uploadFileRecord(selectedFile);
         attachmentName = uploadRes.originalFileName;
         attachmentPath = uploadRes.filePath;
-        attachmentSize = uploadRes.fileSize;
-        attachmentType = uploadRes.fileType;
       }
 
       await recordPayment({
@@ -182,6 +180,8 @@ export default function CustomerPaymentPage() {
   };
 
   if (!salesOrder) return <div className="p-5 text-center text-muted">No active orders available to submit payments.</div>;
+
+  const linkStatus = LINK_STATUS_LABELS[paymentLink?.status] || LINK_STATUS_LABELS.PENDING;
 
   return (
     <div className="container-fluid py-4">
@@ -242,31 +242,64 @@ export default function CustomerPaymentPage() {
             <div className="card-body p-4">
               <h4 className="fw-bold mb-4">Make Payment</h4>
 
-              {/* Online Payment Option */}
+              {/* Payment link: pay outside the portal, then upload the receipt */}
               <div className="p-3 bg-light rounded-4 mb-4 border border-light">
-                <h6 className="fw-bold text-dark mb-2">Pay Instantly Online</h6>
-                <p className="text-muted small mb-3">Pay securely with UPI, Credit Cards, Debit Cards, NetBanking, or Wallets.</p>
-                <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
+                <h6 className="fw-bold text-dark mb-2">Pay via Payment Link</h6>
+                <p className="text-muted small mb-3">
+                  Generate a link, open or share it, pay by UPI or bank transfer, then upload the receipt on that page.
+                  Our accounts team verifies it and updates your balance.
+                </p>
+                <div className="d-flex flex-wrap gap-2 align-items-center">
                   <div style={{ maxWidth: 150 }}>
                     <input
                       type="number"
                       className="form-control bg-white"
-                      placeholder="Online Amount"
-                      value={onlineAmount}
-                      onChange={(e) => setOnlineAmount(e.target.value)}
+                      placeholder="Link Amount"
+                      value={linkAmount}
+                      onChange={(e) => setLinkAmount(e.target.value)}
                     />
                   </div>
                   <button
                     type="button"
                     className="btn btn-primary d-inline-flex align-items-center gap-2"
-                    onClick={handleOnlinePayment}
-                    disabled={payingOnline || onlineAmount <= 0}
+                    onClick={handleGeneratePaymentLink}
+                    disabled={generatingLink || linkAmount <= 0}
                     style={{ borderRadius: 8, fontWeight: "600", padding: "10px 20px" }}
                   >
-                    {payingOnline ? <span className="spinner-border spinner-border-sm" /> : <i className="ti ti-shield-check fs-5" />}
-                    Pay Online with Razorpay (₹{Number(onlineAmount || 0)?.toLocaleString()})
+                    {generatingLink ? <span className="spinner-border spinner-border-sm" /> : <i className="ti ti-link fs-5" />}
+                    Generate Payment Link (₹{Number(linkAmount || 0)?.toLocaleString()})
                   </button>
                 </div>
+
+                {paymentLink && (
+                  <div className="mt-3 p-3 bg-white rounded-3 border">
+                    <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                      <span className="fw-semibold small text-dark">
+                        Payment link for ₹{Number(paymentLink.amount || 0)?.toLocaleString()}
+                      </span>
+                      <span className={`badge ${linkStatus.className}`}>{linkStatus.text}</span>
+                    </div>
+                    <div className="input-group">
+                      <input type="text" className="form-control" value={paymentLink.url} readOnly />
+                      <button type="button" className="btn btn-outline-secondary" onClick={handleCopyLink}>
+                        {linkCopied ? "Copied" : "Copy"}
+                      </button>
+                      <a
+                        className="btn btn-primary"
+                        href={paymentLink.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open Link
+                      </a>
+                    </div>
+                    {paymentLink.expiresAt && (
+                      <div className="form-text">
+                        Valid until {new Date(paymentLink.expiresAt).toLocaleDateString()}.
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Offline payment entry form */}
@@ -293,7 +326,6 @@ export default function CustomerPaymentPage() {
                     >
                       <option value="UPI">UPI</option>
                       <option value="Bank Transfer">Bank Transfer / NEFT</option>
-                      <option value="Cash">Cash</option>
                     </select>
                   </div>
 

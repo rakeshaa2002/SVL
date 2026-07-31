@@ -67,9 +67,11 @@ function normalizeEmployeeDashboardResponse(payload) {
 }
 
 const dashboardService = {
-  async getDashboard() {
+  async getDashboard(range) {
     try {
-      const response = await api.get("/api/admin/dashboard");
+      const response = await api.get("/api/admin/dashboard", {
+        params: { range: range ? range.toLowerCase().replace("this ", "") : "today" }
+      });
       const normalized = normalizeDashboardResponse(response?.data);
       return normalized || dashboardData;
     } catch (error) {

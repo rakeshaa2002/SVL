@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
+import { useAuth } from "../../context/AuthContext";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { createLeave, deleteLeave, getLeaves, updateLeave } from "../../api/leavesApi";
@@ -45,6 +46,17 @@ function formatDate(value) {
 }
 
 export default function LeavesPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  // Backend restricts GET/POST/PUT/DELETE /api/leaves to SUPER_ADMIN/ADMIN. Guard client-side
+  // too so a non-admin lands on their own read-only view instead of an error toast here.
+  const currentRole = String(user?.role || "").toUpperCase();
+  const isAdmin = currentRole === "SUPER_ADMIN" || currentRole === "ADMIN";
+  useEffect(() => {
+    if (user && !isAdmin) {
+      navigate("/my-attendance", { replace: true });
+    }
+  }, [user, isAdmin, navigate]);
   const [rows, setRows] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -65,6 +77,9 @@ export default function LeavesPage() {
   // Search, Selection and Pagination States
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [searchQuery, setSearchQuery] = useState("");
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("Recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -95,9 +110,10 @@ export default function LeavesPage() {
   };
 
   useEffect(() => {
+    if (!isAdmin) return;
     load();
     loadEmployees();
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     const loadEligibility = async () => {
@@ -146,11 +162,6 @@ export default function LeavesPage() {
     [employees],
   );
 
-  const orderedRows = useMemo(
-    () => [...rows].sort((a, b) => String(b.fromDate || "").localeCompare(String(a.fromDate || ""))),
-    [rows],
-  );
-
   const resolveEmployee = (row) => {
     const name = row?.employeeName || "";
     if (name) return { name, department: row?.department || "" };
@@ -160,15 +171,32 @@ export default function LeavesPage() {
 
   const resolvePolicyName = (row) => row?.policyName || row?.leaveType || "";
 
+  const availableLeaveTypes = useMemo(() => {
+    const set = new Set(rows.map((r) => resolvePolicyName(r)).filter(Boolean));
+    return ["All", ...Array.from(set).sort()];
+  }, [rows]);
+
+  const orderedRows = useMemo(() => {
+    return [...rows].sort((a, b) => {
+      if (sortBy === "Oldest") return String(a.fromDate || "").localeCompare(String(b.fromDate || ""));
+      if (sortBy === "Ascending") return String(resolveEmployee(a).name || "").localeCompare(String(resolveEmployee(b).name || ""));
+      if (sortBy === "Descending") return String(resolveEmployee(b).name || "").localeCompare(String(resolveEmployee(a).name || ""));
+      return String(b.fromDate || "").localeCompare(String(a.fromDate || ""));
+    });
+  }, [rows, sortBy, employeeOptions]);
+
   // Filter & Search
   const filteredRows = orderedRows.filter(r => {
     const emp = resolveEmployee(r);
     const empName = emp.name.toLowerCase();
     const dept = emp.department.toLowerCase();
-    const leaveType = resolvePolicyName(r).toLowerCase();
-    const status = String(r.status || "").toLowerCase();
+    const leaveTypeStr = resolvePolicyName(r);
+    const statusStr = String(r.status || "NEW").toUpperCase();
     const q = searchQuery.toLowerCase();
-    return empName.includes(q) || dept.includes(q) || leaveType.includes(q) || status.includes(q);
+    const matchesQuery = empName.includes(q) || dept.includes(q) || leaveTypeStr.toLowerCase().includes(q) || statusStr.toLowerCase().includes(q);
+    const matchesType = leaveTypeFilter === "All" || leaveTypeStr === leaveTypeFilter;
+    const matchesStatus = statusFilter === "All" || statusStr === statusFilter;
+    return matchesQuery && matchesType && matchesStatus;
   });
 
   // Client side pagination
@@ -438,6 +466,10 @@ export default function LeavesPage() {
       : null;
   };
 
+  if (user && !isAdmin) {
+    return null;
+  }
+
   return (
     <>
       <div className="content">
@@ -467,24 +499,128 @@ export default function LeavesPage() {
         </div>
 
         {/* Leave list Card */}
-        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
           {/* Table Controls Bar */}
           <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
-            <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 350 }}>
-              <div className="input-group">
-                <span className="input-group-text bg-white border-end-0" style={{ borderRadius: "8px 0 0 8px" }}><i className="ti ti-search text-muted" /></span>
-                <input
-                  type="text"
-                  className="form-control border-start-0"
-                  style={{ borderRadius: "0 8px 8px 0", height: 38 }}
-                  placeholder="Search leaves..."
-                  value={searchQuery}
-                  onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-                />
-              </div>
+            <div className="position-relative flex-grow-1" style={{ maxWidth: 350 }}>
+              <input
+                type="text"
+                className="form-control"
+                style={{ height: 38, borderRadius: 8, paddingLeft: 36, fontSize: "0.9rem", backgroundColor: "#fff" }}
+                placeholder="Search leaves..."
+                value={searchQuery}
+                onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+              />
+              <i className="ti ti-search position-absolute text-muted" style={{ left: 12, top: "50%", transform: "translateY(-50%)", fontSize: "1rem", pointerEvents: "none" }} />
             </div>
 
-            <div className="d-flex align-items-center gap-2">
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              {/* Leave Type Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 38, padding: "0 14px", borderRadius: 8, fontWeight: "500", fontSize: "0.85rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+                >
+                  <i className="ti ti-calendar text-muted" style={{ fontSize: "1rem" }} />
+                  Type: <span className="fw-semibold text-dark">{leaveTypeFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ maxHeight: 260, overflowY: "auto", borderRadius: 10 }}>
+                  {availableLeaveTypes.map((type) => (
+                    <li key={type}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${leaveTypeFilter === type ? "active bg-primary text-white" : ""}`}
+                        onClick={() => { setLeaveTypeFilter(type); setPage(1); }}
+                      >
+                        {type}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Status Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 38, padding: "0 14px", borderRadius: 8, fontWeight: "500", fontSize: "0.85rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+                >
+                  <i className="ti ti-flag text-muted" style={{ fontSize: "1rem" }} />
+                  Status: <span className="fw-semibold text-dark">{statusFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ borderRadius: 10 }}>
+                  {["All", "NEW", "APPROVED", "DECLINED"].map((st) => (
+                    <li key={st}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${statusFilter === st ? "active bg-primary text-white" : ""}`}
+                        onClick={() => { setStatusFilter(st); setPage(1); }}
+                      >
+                        {st}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Sort By Dropdown */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 38, padding: "0 14px", borderRadius: 8, fontWeight: "500", fontSize: "0.85rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+                >
+                  <i className="ti ti-arrows-sort text-muted" style={{ fontSize: "1rem" }} />
+                  Sort: <span className="fw-semibold text-dark">
+                    {sortBy === "Recent" && "Newest"}
+                    {sortBy === "Oldest" && "Oldest"}
+                    {sortBy === "Ascending" && "Employee (A-Z)"}
+                    {sortBy === "Descending" && "Employee (Z-A)"}
+                  </span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ borderRadius: 10 }}>
+                  {[
+                    { key: "Recent", label: "Newest First" },
+                    { key: "Oldest", label: "Oldest First" },
+                    { key: "Ascending", label: "Employee (A-Z)" },
+                    { key: "Descending", label: "Employee (Z-A)" },
+                  ].map((opt) => (
+                    <li key={opt.key}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${sortBy === opt.key ? "active bg-primary text-white" : ""}`}
+                        onClick={() => { setSortBy(opt.key); setPage(1); }}
+                      >
+                        {opt.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Reset Filters button if any filter is active */}
+              {(leaveTypeFilter !== "All" || statusFilter !== "All" || searchQuery !== "" || sortBy !== "Recent") && (
+                <button
+                  type="button"
+                  className="btn btn-link text-danger text-decoration-none fw-semibold d-flex align-items-center gap-1"
+                  onClick={() => {
+                    setLeaveTypeFilter("All");
+                    setStatusFilter("All");
+                    setSearchQuery("");
+                    setSortBy("Recent");
+                    setPage(1);
+                  }}
+                  style={{ fontSize: "0.85rem", padding: "0 8px" }}
+                >
+                  <i className="ti ti-x" /> Reset
+                </button>
+              )}
+
               <div className="dropdown">
                 <button
                   className="btn btn-white border d-flex align-items-center gap-2 dropdown-toggle"

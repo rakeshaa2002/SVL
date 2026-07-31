@@ -20,7 +20,7 @@
 }
 
 .vod-card {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.75rem;
   box-shadow: 0 2px 12px rgba(69, 89, 122, 0.08);
   margin-bottom: 1.5rem;

@@ -96,7 +96,7 @@ public class EmployeeProfileFormService {
     @Value("${app.employee-form.token-ttl-days:${EMPLOYEE_FORM_TOKEN_TTL_DAYS:7}}")
     private int tokenTtlDays;
 
-    @Value("${app.employee-form.public-base-url:${EMPLOYEE_FORM_PUBLIC_BASE_URL:http://localhost:5173/employee-form}}")
+    @Value("${app.employee-form.public-base-url:${EMPLOYEE_FORM_PUBLIC_BASE_URL:https://erp.svlpackaging.com/employee-form}}")
     private String publicBaseUrl;
 
     @Value("${app.mail.from-name:SVL}")

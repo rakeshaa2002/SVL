@@ -10,4 +10,7 @@ import java.util.List;
 public interface RequirementRepository extends JpaRepository<Requirement, Long> {
     List<Requirement> findByLeadIdOrderByCreatedAtDesc(Long leadId);
     boolean existsByLeadId(Long leadId);
+    @org.springframework.data.jpa.repository.Query("SELECT DISTINCT r.leadId FROM Requirement r")
+    java.util.Set<Long> findAllLeadIds();
 }
+

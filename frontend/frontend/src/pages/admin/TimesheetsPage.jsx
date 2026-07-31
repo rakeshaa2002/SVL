@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
+import { useAuth } from "../../context/AuthContext";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { getEmployees } from "../../api/employeesApi";
@@ -27,6 +28,17 @@ const initialForm = {
 };
 
 export default function TimesheetsPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  // Backend restricts GET/POST/PUT/DELETE /api/timesheets to SUPER_ADMIN/ADMIN. Guard
+  // client-side too so a non-admin lands on their own read-only view instead of an error here.
+  const currentRole = String(user?.role || "").toUpperCase();
+  const isAdmin = currentRole === "SUPER_ADMIN" || currentRole === "ADMIN";
+  useEffect(() => {
+    if (user && !isAdmin) {
+      navigate("/my-attendance", { replace: true });
+    }
+  }, [user, isAdmin, navigate]);
   const [rows, setRows] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -71,9 +83,10 @@ export default function TimesheetsPage() {
   };
 
   useEffect(() => {
+    if (!isAdmin) return;
     load();
     loadEmployees();
-  }, []);
+  }, [isAdmin]);
 
   const orderedRows = useMemo(
     () => [...rows].sort((a, b) => String(b.workDate || "").localeCompare(String(a.workDate || ""))),
@@ -321,6 +334,10 @@ export default function TimesheetsPage() {
     }
   };
 
+  if (user && !isAdmin) {
+    return null;
+  }
+
   return (
     <>
       <div className="content">
@@ -350,7 +367,7 @@ export default function TimesheetsPage() {
         </div>
 
         {/* Timesheet card */}
-        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
           {/* Table Controls Bar */}
           <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
             <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 350 }}>

@@ -21,3 +21,23 @@ export async function recordCustomerPayment({ amount, type }) {
   const response = await api.post("/api/customer/lead/payment", { amount, type });
   return response?.data || {};
 }
+
+export async function getCustomerQuotations() {
+  const response = await api.get("/api/customer/quotations");
+  return response?.data || [];
+}
+
+export async function getCustomerOrders() {
+  const response = await api.get("/api/customer/orders");
+  return response?.data || [];
+}
+
+export async function getCustomerInvoices() {
+  const response = await api.get("/api/customer/invoices");
+  return response?.data || [];
+}
+
+export async function getCustomerPayments() {
+  const response = await api.get("/api/customer/payments");
+  return response?.data || [];
+}

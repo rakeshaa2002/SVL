@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { getSalesOrders, getPaymentsForOrder } from "../../api/leadsApi";
+import { useLocation } from "react-router-dom";
+import { getCustomerOrders, getCustomerPayments } from "../../api/customerApi";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 
 export default function CustomerStatusPage() {
+  const location = useLocation();
+  const queryParams = new URLSearchParams(location.search);
+  const targetOrderId = queryParams.get("orderId");
+  
   const [salesOrder, setSalesOrder] = useState(null);
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -14,11 +19,15 @@ export default function CustomerStatusPage() {
   const loadStatusData = async () => {
     setLoading(true);
     try {
-      const orders = await getSalesOrders();
-      if (orders.length > 0) {
-        const so = orders[0];
+      const allOrders = await getCustomerOrders();
+      if (allOrders.length > 0) {
+        const so = targetOrderId 
+          ? allOrders.find(o => o.id === Number(targetOrderId)) || allOrders[0]
+          : allOrders[0];
         setSalesOrder(so);
-        const payList = await getPaymentsForOrder(so.id);
+        
+        const allPayments = await getCustomerPayments();
+        const payList = allPayments.filter(p => p.salesOrderId === so.id);
         setPayments(payList);
       }
     } catch (e) {
@@ -56,27 +65,27 @@ export default function CustomerStatusPage() {
     },
     {
       title: "Design & Customization",
-      description: soStatus === "DESIGN" || soStatus === "AWAITING_ADVANCE"
+      description: soStatus === "DESIGN" || soStatus === "IN_DESIGN" || soStatus === "AWAITING_ADVANCE"
         ? "Design layouts and customization requests are being analyzed."
-        : ["PRODUCTION", "COMPLETED", "DELIVERED", "INSTALLED"].includes(soStatus) || isPaid
+        : ["PRODUCTION", "IN_PRODUCTION", "COMPLETED", "DELIVERED", "INSTALLED"].includes(soStatus) || isPaid
         ? "Design sheets approved and sent to factory."
         : "Pending payment initiation.",
-      status: ["PRODUCTION", "COMPLETED", "DELIVERED", "INSTALLED"].includes(soStatus) || isPaid
+      status: ["PRODUCTION", "IN_PRODUCTION", "COMPLETED", "DELIVERED", "INSTALLED"].includes(soStatus) || isPaid
         ? "COMPLETED"
-        : soStatus === "DESIGN" || hasAdvance
+        : soStatus === "DESIGN" || soStatus === "IN_DESIGN" || hasAdvance
         ? "ACTIVE"
         : "PENDING",
     },
     {
       title: "Manufacturing & Production",
-      description: soStatus === "PRODUCTION"
+      description: soStatus === "PRODUCTION" || soStatus === "IN_PRODUCTION"
         ? "Job card issued. Production currently active at manufacturing unit."
         : ["COMPLETED", "DELIVERED", "INSTALLED"].includes(soStatus)
         ? "Production completed. Quality check cleared."
         : "Awaiting design sign-off.",
       status: ["COMPLETED", "DELIVERED", "INSTALLED"].includes(soStatus)
         ? "COMPLETED"
-        : soStatus === "PRODUCTION"
+        : soStatus === "PRODUCTION" || soStatus === "IN_PRODUCTION"
         ? "ACTIVE"
         : "PENDING",
     },

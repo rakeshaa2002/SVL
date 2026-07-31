@@ -87,7 +87,7 @@ export default function AdminLayout() {
         <Sidebar />
 
         <div className="page-wrapper">
-          <div className="content">
+          <div className="content" key={location.pathname}>
             <Outlet />
           </div>
           <Footer />

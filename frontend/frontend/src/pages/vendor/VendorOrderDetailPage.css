@@ -8,7 +8,7 @@
 
 /* ---- Hero ---- */
 .vovd-hero {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.875rem;
   box-shadow: 0 2px 16px rgba(69, 89, 122, 0.09);
   padding: 1.75rem 2rem;
@@ -101,7 +101,7 @@
 .vovd-status-badge.delivered  { background: #e0f2f1; color: #00695c; }
 .vovd-status-badge.cancelled  { background: #eceff1; color: #455a64; }
 
-.vovd-pay-badge.pending       { background: #fff3e0; color: #e65100; }
+.vovd-pay-badge.pending       { background: var(--bs-card-bg, #ffffff);3e0; color: #e65100; }
 .vovd-pay-badge.advance-paid  { background: #e3f2fd; color: #1565c0; }
 .vovd-pay-badge.paid          { background: #e8f5e9; color: #2e7d32; }
 
@@ -155,7 +155,7 @@
 
 /* ---- Info cards ---- */
 .vovd-info-card {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.75rem;
   box-shadow: 0 2px 12px rgba(69, 89, 122, 0.07);
   padding: 1.5rem;

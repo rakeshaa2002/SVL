@@ -33,7 +33,7 @@ public class CampaignLeadService {
 
     @Transactional(readOnly = true)
     public List<CampaignLeadResponse> listPendingCampaignLeads() {
-        return campaignLeadRepository.findByLeadStatus("PENDING")
+        return campaignLeadRepository.findByLeadStatusOrderByIdDesc("PENDING")
                 .stream()
                 .map(CampaignLeadResponse::new)
                 .toList();

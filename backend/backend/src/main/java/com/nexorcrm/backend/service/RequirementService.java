@@ -12,6 +12,7 @@ import com.nexorcrm.backend.repo.RequirementFileRepository;
 import com.nexorcrm.backend.repo.RequirementRepository;
 import com.nexorcrm.backend.repo.ServiceCategoryRepository;
 import com.nexorcrm.backend.repo.ServiceTypeRepository;
+import com.nexorcrm.backend.repo.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -46,6 +47,9 @@ public class RequirementService {
     @Autowired
     private LeadRepository leadRepository;
 
+    @Autowired
+    private UserRepository userRepository;
+
     @Value("${app.upload-dir:uploads}")
     private String uploadDir;
 
@@ -58,6 +62,16 @@ public class RequirementService {
         Requirement requirement = new Requirement();
         mapRequestToEntity(request, requirement);
         requirement.setEmployeeId(userId);
+
+        userRepository.findById(userId).ifPresent(user -> {
+            String name = ((user.getFirstName() != null ? user.getFirstName() : "") + " " +
+                           (user.getLastName() != null ? user.getLastName() : "")).trim();
+            if (name.isEmpty()) name = user.getUsername();
+            requirement.setCreatedById(user.getId());
+            requirement.setCreatedByName(name);
+            requirement.setUpdatedById(user.getId());
+            requirement.setUpdatedByName(name);
+        });
 
         Requirement saved = requirementRepository.save(requirement);
         promoteLeadToRequirementStatus(saved.getLeadId());
@@ -78,6 +92,14 @@ public class RequirementService {
 
         mapRequestToEntity(request, requirement);
 
+        userRepository.findById(userId).ifPresent(user -> {
+            String name = ((user.getFirstName() != null ? user.getFirstName() : "") + " " +
+                           (user.getLastName() != null ? user.getLastName() : "")).trim();
+            if (name.isEmpty()) name = user.getUsername();
+            requirement.setUpdatedById(user.getId());
+            requirement.setUpdatedByName(name);
+        });
+
         Requirement saved = requirementRepository.save(requirement);
         promoteLeadToRequirementStatus(saved.getLeadId());
 
@@ -91,6 +113,22 @@ public class RequirementService {
     }
 
     @Transactional(readOnly = true)
+    public java.util.Map<Long, java.util.List<RequirementResponse>> getAllRequirementsMapped() {
+        java.util.List<Requirement> allReqs = requirementRepository.findAll();
+        java.util.List<RequirementFile> allFiles = requirementFileRepository.findAll();
+        
+        java.util.Map<Long, java.util.List<RequirementFile>> filesByReqId = allFiles.stream()
+                .collect(java.util.stream.Collectors.groupingBy(RequirementFile::getRequirementId));
+
+        java.util.Map<Long, java.util.List<RequirementResponse>> map = new java.util.HashMap<>();
+        for (Requirement req : allReqs) {
+            java.util.List<RequirementFile> files = filesByReqId.getOrDefault(req.getId(), new java.util.ArrayList<>());
+            RequirementResponse resp = mapEntityToResponse(req, files);
+            map.computeIfAbsent(req.getLeadId(), k -> new java.util.ArrayList<>()).add(resp);
+        }
+        return map;
+    }
+
     public List<RequirementResponse> getRequirementsByLeadId(Long leadId) {
         if (leadId == null || leadId <= 0) {
             throw new IllegalArgumentException("Valid lead ID is required");
@@ -215,6 +253,11 @@ public class RequirementService {
         entity.setBrandColours(request.getBrandColours());
         entity.setDeliveryDate(request.getDeliveryDate());
         entity.setSpecialInstructions(request.getSpecialInstructions());
+        
+        if (request.getOwnerId() != null) {
+            entity.setOwnerId(request.getOwnerId());
+            entity.setOwnerName(request.getOwnerName());
+        }
     }
 
     private void promoteLeadToRequirementStatus(Long leadId) {
@@ -271,6 +314,12 @@ public class RequirementService {
         response.setDeliveryDate(entity.getDeliveryDate());
         response.setSpecialInstructions(entity.getSpecialInstructions());
         response.setEmployeeId(entity.getEmployeeId());
+        response.setOwnerId(entity.getOwnerId());
+        response.setOwnerName(entity.getOwnerName());
+        response.setCreatedById(entity.getCreatedById());
+        response.setCreatedByName(entity.getCreatedByName());
+        response.setUpdatedById(entity.getUpdatedById());
+        response.setUpdatedByName(entity.getUpdatedByName());
         response.setCreatedAt(entity.getCreatedAt());
         response.setUpdatedAt(entity.getUpdatedAt());
 
@@ -308,3 +357,4 @@ public class RequirementService {
         return resp;
     }
 }
+

@@ -107,7 +107,7 @@
 
 /* ---- Card ---- */
 .vm-card {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.75rem;
   box-shadow: 0 2px 12px rgba(69, 89, 122, 0.08);
   overflow: hidden;
@@ -370,7 +370,7 @@
 }
 
 .vm-modal {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 1rem;
   box-shadow: 0 20px 60px rgba(69, 89, 122, 0.18);
   width: 100%;
@@ -434,7 +434,7 @@
   padding: 0 1.25rem;
   border-radius: 2rem;
   border: 1px solid #d0d5dd;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   color: #5a6472;
   font-size: 0.875rem;
   cursor: pointer;

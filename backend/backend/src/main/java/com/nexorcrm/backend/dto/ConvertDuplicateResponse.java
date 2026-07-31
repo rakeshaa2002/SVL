@@ -6,6 +6,7 @@ public class ConvertDuplicateResponse {
     private boolean stillDuplicate;
     private String matchedLeadRef;
     private String matchedLeadName;
+    private String matchedLeadReason;
     private Long leadId;
 
     public boolean isConverted() { return converted; }
@@ -16,6 +17,8 @@ public class ConvertDuplicateResponse {
     public void setMatchedLeadRef(String matchedLeadRef) { this.matchedLeadRef = matchedLeadRef; }
     public String getMatchedLeadName() { return matchedLeadName; }
     public void setMatchedLeadName(String matchedLeadName) { this.matchedLeadName = matchedLeadName; }
+    public String getMatchedLeadReason() { return matchedLeadReason; }
+    public void setMatchedLeadReason(String matchedLeadReason) { this.matchedLeadReason = matchedLeadReason; }
     public Long getLeadId() { return leadId; }
     public void setLeadId(Long leadId) { this.leadId = leadId; }
 }

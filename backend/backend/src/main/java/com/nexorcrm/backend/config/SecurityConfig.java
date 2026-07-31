@@ -30,7 +30,7 @@ public class SecurityConfig {
     private final JwtFilter jwtFilter;
     private final ObjectMapper objectMapper;
 
-    @Value("${app.frontend.url:${FRONTEND_URL:http://localhost:5173}}")
+    @Value("${app.frontend.url:${FRONTEND_URL:https://erp.svlpackaging.com}}")
     private String frontendUrl;
 
     public SecurityConfig(JwtFilter jwtFilter, ObjectMapper objectMapper) {
@@ -49,7 +49,7 @@ public class SecurityConfig {
                         // We rely on CSP `frame-ancestors` instead of X-Frame-Options (which cannot express multiple origins in modern browsers).
                         .frameOptions(frame -> frame.disable())
                         .contentSecurityPolicy(csp -> csp.policyDirectives(
-                                "frame-ancestors 'self' " + frontendUrl + " http://localhost:5173 http://127.0.0.1:5173"
+                                "frame-ancestors 'self' " + frontendUrl + " https://erp.svlpackaging.com"
                         ))
                 )
                 .exceptionHandling(ex -> ex
@@ -82,6 +82,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/auth/refresh").permitAll()
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/meta/**", "/api/v1/webhook/meta", "/api/v1/webhook/incoming-lead").permitAll()
                         .requestMatchers("/api/v1/campaign-leads/incoming-lead").permitAll()
                         .requestMatchers("/api/vendor-auth/login", "/api/vendor-auth/refresh", "/api/vendor-auth/logout").permitAll()
@@ -89,7 +90,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/policies/*/file").permitAll()
                         .requestMatchers("/api/public/employee-form/**").permitAll()
                         .requestMatchers("/uploads/**", "/api/uploads/**").permitAll()
-                        .requestMatchers("/api/payments/webhook").permitAll()
+                        // Public payment page reached through a shared payment link (token-protected)
+                        .requestMatchers("/api/payment-links/public/**").permitAll()
 
                         .requestMatchers("/api/settings/mail/**", "/api/settings/mail").hasAnyRole("SUPER_ADMIN", "ADMIN", "MANAGER", "TEAM_LEAD", "EMPLOYEE")
                         .requestMatchers("/api/settings/registration", "/api/settings/session", "/api/settings/user", "/api/settings/security-policy").hasAnyRole("SUPER_ADMIN", "ADMIN")
@@ -119,6 +121,7 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(List.of(
                 frontendUrl,
+                "https://erp.svlpackaging.com",
                 "http://localhost:*",
                 "http://127.0.0.1:*",
                 "http://[::1]:*"

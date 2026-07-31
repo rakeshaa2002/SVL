@@ -140,18 +140,16 @@ export default function TodoPage() {
           </div>
 
           <div className="d-flex align-items-center gap-2">
-            <div className="input-group">
-              <span className="input-group-text bg-white border-end-0">
-                <i className="ti ti-search text-muted"></i>
-              </span>
+            <div className="position-relative" style={{ width: 220 }}>
               <input
                 type="text"
-                className="form-control border-start-0 ps-0 animate-focus"
-                style={{ borderRadius: "0 8px 8px 0", height: 42, maxWidth: 220 }}
+                className="form-control animate-focus"
+                style={{ height: 42, borderRadius: 8, paddingLeft: 36, backgroundColor: "#fff" }}
                 placeholder="Search tasks..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
+              <i className="ti ti-search position-absolute text-muted" style={{ left: 12, top: "50%", transform: "translateY(-50%)", fontSize: "1rem", pointerEvents: "none" }} />
             </div>
             <button
               type="button"
@@ -199,12 +197,13 @@ export default function TodoPage() {
           <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div className="d-flex align-items-center gap-2">
               <span className="fw-semibold text-dark">Priority Filter:</span>
-              <div className="btn-group" role="group">
+              <div className="d-flex align-items-center gap-2 flex-wrap">
                 {["All", "High", "Medium", "Low"].map((filter) => (
                   <button
                     key={filter}
                     type="button"
-                    className={`btn btn-sm ${priorityFilter === filter ? "btn-primary" : "btn-outline-secondary"}`}
+                    className={`btn btn-sm ${priorityFilter === filter ? "btn-primary shadow-sm" : "btn-outline-secondary bg-white"}`}
+                    style={{ borderRadius: 8, padding: "5px 14px", fontWeight: "500" }}
                     onClick={() => setPriorityFilter(filter)}
                   >
                     {filter}

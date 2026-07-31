@@ -29,6 +29,11 @@ export const updateRequirement = async (id, data, files = []) => {
 /**
  * Get all requirements for a lead
  */
+export const getAllRequirementsMapped = async () => {
+  const response = await api.get('/api/v1/requirements/all-mapped');
+  return response.data;
+};
+
 export const getRequirementsByLeadId = async (leadId) => {
   const response = await api.get(`/api/v1/requirements/lead/${leadId}`);
   return response.data;
@@ -57,3 +62,5 @@ export const deleteRequirementFile = async (fileId) => {
   const response = await api.delete(`/api/v1/requirements/files/${fileId}`);
   return response.data;
 };
+
+

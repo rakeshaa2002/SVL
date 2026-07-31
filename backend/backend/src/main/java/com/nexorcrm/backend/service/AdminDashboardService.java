@@ -79,6 +79,10 @@ public class AdminDashboardService {
     }
 
     public AdminDashboardResponse getDashboard(String actorPrincipal) {
+        return getDashboard(actorPrincipal, "today");
+    }
+
+    public AdminDashboardResponse getDashboard(String actorPrincipal, String range) {
         User actor = resolveActor(actorPrincipal);
 
         long visibleUsers = superAdminService.getVisibleUsers(PageRequest.of(0, 1), actorPrincipal).getTotalElements();
@@ -107,7 +111,7 @@ public class AdminDashboardService {
         ));
         response.setRecentActivities(buildRecentActivities(actorPrincipal));
         
-        response.setAttendanceOverview(buildAttendanceOverview(actor));
+        response.setAttendanceOverview(buildAttendanceOverview(actor, range));
         response.setClockInOutList(buildClockInOutList(actor));
         response.setLateList(buildLateList(response.getClockInOutList()));
         response.setEmployees(buildEmployeeHighlights(actor));
@@ -294,8 +298,11 @@ public class AdminDashboardService {
     }
 
     private boolean textEquals(String left, String right) {
-        return trimToNull(left) != null
-                && trimToNull(left).equalsIgnoreCase(trimToNull(right) == null ? "" : trimToNull(right));
+        String l = trimToNull(left);
+        String r = trimToNull(right);
+        if (l == null && r == null) return true;
+        if (l == null || r == null) return false;
+        return l.equalsIgnoreCase(r);
     }
 
     private String trimToNull(String value) {
@@ -322,15 +329,30 @@ public class AdminDashboardService {
                 .collect(Collectors.toList());
     }
 
-    private AttendanceOverviewResponse buildAttendanceOverview(User actor) {
+    private AttendanceOverviewResponse buildAttendanceOverview(User actor, String range) {
         LocalDate today = LocalDate.now();
-        List<User> users = getScopeUsers(actor);
-        int totalEmployees = users.size();
+        LocalDate startDate = today;
+        LocalDate endDate = today;
 
-        List<Attendance> todayAttendances = attendanceRepository.findByAttendanceDateAndDeletedFalseOrderByCheckInTimeDesc(today);
+        if ("week".equalsIgnoreCase(range) || "this week".equalsIgnoreCase(range)) {
+            startDate = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        } else if ("month".equalsIgnoreCase(range) || "this month".equalsIgnoreCase(range)) {
+            startDate = today.withDayOfMonth(1);
+        }
+
+        List<LocalDate> dates = new ArrayList<>();
+        LocalDate cur = startDate;
+        while (!cur.isAfter(endDate)) {
+            dates.add(cur);
+            cur = cur.plusDays(1);
+        }
+
+        List<User> users = getScopeUsers(actor);
+        int totalEmployeeDays = users.size() * dates.size();
+
+        List<Attendance> rangeAttendances = attendanceRepository.findByAttendanceDateBetweenAndDeletedFalseOrderByAttendanceDateDescCheckInTimeDesc(startDate, endDate);
         List<Leave> activeLeaves = leaveRepository.findByDeletedFalseOrderByFromDateDesc().stream()
                 .filter(l -> "APPROVED".equalsIgnoreCase(l.getStatus()))
-                .filter(l -> !today.isBefore(l.getFromDate()) && !today.isAfter(l.getToDate()))
                 .collect(Collectors.toList());
 
         int presentCount = 0;
@@ -339,40 +361,46 @@ public class AdminDashboardService {
         int absentCount = 0;
         List<AttendanceOverviewResponse.AbsenteeDto> absentees = new ArrayList<>();
 
-        for (User user : users) {
-            Optional<Attendance> attOpt = todayAttendances.stream()
-                    .filter(a -> a.getUserId().equals(user.getId()))
-                    .findFirst();
-            if (attOpt.isPresent()) {
-                Attendance att = attOpt.get();
-                if (Boolean.TRUE.equals(att.getIsLate())) {
-                    lateCount++;
-                } else {
-                    presentCount++;
-                }
-            } else {
-                boolean hasLeave = activeLeaves.stream()
-                        .anyMatch(l -> (user.getEmployeeId() != null && user.getEmployeeId().equals(l.getEmployeeId()))
-                                || user.getEmail().equalsIgnoreCase(l.getEmployeeName())
-                        );
-                if (hasLeave) {
-                    permissionCount++;
-                } else {
-                    absentCount++;
-                    String name = resolveDisplayName(user);
-                    String avatar = resolveAvatarUrl(user);
-                    if (avatar == null || avatar.isEmpty()) {
-                        avatar = "/assets/img/profiles/avatar-31.jpg";
+        for (LocalDate date : dates) {
+            for (User user : users) {
+                Optional<Attendance> attOpt = rangeAttendances.stream()
+                        .filter(a -> a.getUserId().equals(user.getId()) && a.getAttendanceDate().equals(date))
+                        .findFirst();
+                if (attOpt.isPresent()) {
+                    Attendance att = attOpt.get();
+                    if (Boolean.TRUE.equals(att.getIsLate())) {
+                        lateCount++;
+                    } else {
+                        presentCount++;
                     }
-                    absentees.add(new AttendanceOverviewResponse.AbsenteeDto(name, avatar));
+                } else {
+                    boolean hasLeave = activeLeaves.stream()
+                            .filter(l -> !date.isBefore(l.getFromDate()) && !date.isAfter(l.getToDate()))
+                            .anyMatch(l -> (user.getEmployeeId() != null && user.getEmployeeId().equals(l.getEmployeeId()))
+                                    || (user.getEmail() != null && user.getEmail().equalsIgnoreCase(l.getEmployeeName()))
+                            );
+                    if (hasLeave) {
+                        permissionCount++;
+                    } else {
+                        absentCount++;
+                        // Only add to absentees list if it's for today!
+                        if (date.equals(today)) {
+                            String name = resolveDisplayName(user);
+                            String avatar = resolveAvatarUrl(user);
+                            if (avatar == null || avatar.isEmpty()) {
+                                avatar = "/assets/img/profiles/avatar-31.jpg";
+                            }
+                            absentees.add(new AttendanceOverviewResponse.AbsenteeDto(name, avatar));
+                        }
+                    }
                 }
             }
         }
 
-        double presentPercentage = totalEmployees > 0 ? (presentCount * 100.0 / totalEmployees) : 0.0;
-        double latePercentage = totalEmployees > 0 ? (lateCount * 100.0 / totalEmployees) : 0.0;
-        double permissionPercentage = totalEmployees > 0 ? (permissionCount * 100.0 / totalEmployees) : 0.0;
-        double absentPercentage = totalEmployees > 0 ? (absentCount * 100.0 / totalEmployees) : 0.0;
+        double presentPercentage = totalEmployeeDays > 0 ? (presentCount * 100.0 / totalEmployeeDays) : 0.0;
+        double latePercentage = totalEmployeeDays > 0 ? (lateCount * 100.0 / totalEmployeeDays) : 0.0;
+        double permissionPercentage = totalEmployeeDays > 0 ? (permissionCount * 100.0 / totalEmployeeDays) : 0.0;
+        double absentPercentage = totalEmployeeDays > 0 ? (absentCount * 100.0 / totalEmployeeDays) : 0.0;
 
         presentPercentage = Math.round(presentPercentage * 10) / 10.0;
         latePercentage = Math.round(latePercentage * 10) / 10.0;

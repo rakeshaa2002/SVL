@@ -29,3 +29,8 @@ export async function activateQuotationTemplate(id) {
   const response = await api.put(`/api/quotation-template/${id}/activate`);
   return response.data;
 }
+
+export async function deactivateQuotationTemplate(id) {
+  const response = await api.put(`/api/quotation-template/${id}/deactivate`);
+  return response.data;
+}

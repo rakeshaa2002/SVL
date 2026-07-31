@@ -374,6 +374,7 @@ export default function LeadImportPage() {
               id: match.matchedLeadId,
               ref: match.matchedLeadRef,
               name: match.matchedLeadName,
+              reason: match.duplicateReason,
             },
           };
         }
@@ -536,6 +537,7 @@ export default function LeadImportPage() {
       duplicateOfLeadId: row._duplicateOf?.id || null,
       duplicateOfLeadRef: row._duplicateOf?.ref || null,
       duplicateOfLeadName: row._duplicateOf?.name || null,
+      duplicateReason: row._duplicateOf?.reason || null,
     }));
 
     setDupSubmitting(true);
@@ -905,6 +907,7 @@ export default function LeadImportPage() {
                         <th>Mobile</th>
                         <th>Primary Source</th>
                         <th>Matches Existing Lead</th>
+                        <th>Reason</th>
                         <th style={{ width: 80 }}>Action</th>
                       </tr>
                     </thead>
@@ -935,6 +938,7 @@ export default function LeadImportPage() {
                               <span className="badge bg-warning text-dark">Duplicate</span>
                             )}
                           </td>
+                          <td className="text-muted small">{row._duplicateOf?.reason || '—'}</td>
                           <td>
                             <button
                               className="btn btn-sm btn-outline-primary"
@@ -947,7 +951,7 @@ export default function LeadImportPage() {
                         </tr>
                       ))}
                       {duplicateRows.length === 0 && (
-                        <tr><td colSpan={7} className="text-center text-muted py-3">No duplicate rows</td></tr>
+                        <tr><td colSpan={8} className="text-center text-muted py-3">No duplicate rows</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -1075,6 +1079,7 @@ export default function LeadImportPage() {
                         id: match.matchedLeadId,
                         ref: match.matchedLeadRef,
                         name: match.matchedLeadName,
+                        reason: match.duplicateReason,
                       },
                     };
                   }

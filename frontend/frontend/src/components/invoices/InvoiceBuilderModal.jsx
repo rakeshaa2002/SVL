@@ -434,12 +434,12 @@ export default function InvoiceBuilderModal({
                       <td className="text-end">₹{item.subtotal.toFixed(2)}</td>
                       <td>
                         <button
-                          className="btn btn-xs btn-warning me-1"
+                          className="btn btn-xs btn-warning me-1 d-inline-flex align-items-center justify-content-center gap-1"
                           onClick={() => handleEditItem(idx)}
                           title="Edit"
                           disabled={isLoading}
                         >
-                          <i className="ti ti-edit"></i>
+                          <i className="ti ti-edit"></i><span>Edit</span>
                         </button>
                         <button
                           className="btn btn-xs btn-danger"

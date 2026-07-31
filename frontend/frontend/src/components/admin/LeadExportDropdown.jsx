@@ -1,6 +1,15 @@
 import React from "react";
+import { usePageAccess } from "../../context/PageAccessContext";
 
-export default function LeadExportDropdown({ exportExcel, exportCsv, exportPdf }) {
+export default function LeadExportDropdown({ exportExcel, exportCsv, exportPdf, pageKey }) {
+  const { canPerformAction } = usePageAccess();
+
+  // If a pageKey is provided, hide entirely when the user lacks the export permission.
+  // No pageKey = always visible (backward-compatible for pages not yet opted in).
+  if (pageKey && !canPerformAction(pageKey, "export")) {
+    return null;
+  }
+
   return (
     <div className="dropdown">
       <button

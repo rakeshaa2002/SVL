@@ -155,6 +155,44 @@ export default function LeadDetailsModal({ lead, onClose, onEdit }) {
                   </div>
                 </div>
 
+                {/* Section: Status Details & Remarks */}
+                {(lead.notAttemptedCallRemarks || lead.attemptedCallRemarks || lead.interestedCallRemarks || lead.rejectedReason) && (
+                  <div className="col-12">
+                    <div className="bg-white p-3 rounded-4 shadow-sm border border-light">
+                      <h6 className="text-primary fw-bold mb-3 d-flex align-items-center gap-2" style={{ fontSize: "0.95rem" }}>
+                        <i className="ti ti-file-description" style={{ fontSize: "1.1rem" }} />
+                        Status Remarks & Details
+                      </h6>
+                      <div className="row g-3">
+                        {lead.notAttemptedCallRemarks && (
+                          <div className="col-12">
+                            <label className="text-muted small fw-semibold d-block mb-1">Not Attempted (Manual Details)</label>
+                            <span className="text-dark d-block text-wrap" style={{ fontSize: "0.9rem", lineHeight: "1.4", whiteSpace: "pre-wrap" }}>{lead.notAttemptedCallRemarks}</span>
+                          </div>
+                        )}
+                        {lead.attemptedCallRemarks && (
+                          <div className="col-12">
+                            <label className="text-muted small fw-semibold d-block mb-1">Attempted (Manual Details)</label>
+                            <span className="text-dark d-block text-wrap" style={{ fontSize: "0.9rem", lineHeight: "1.4", whiteSpace: "pre-wrap" }}>{lead.attemptedCallRemarks}</span>
+                          </div>
+                        )}
+                        {lead.interestedCallRemarks && (
+                          <div className="col-12">
+                            <label className="text-muted small fw-semibold d-block mb-1">Interested (Manual Details)</label>
+                            <span className="text-dark d-block text-wrap" style={{ fontSize: "0.9rem", lineHeight: "1.4", whiteSpace: "pre-wrap" }}>{lead.interestedCallRemarks}</span>
+                          </div>
+                        )}
+                        {lead.rejectedReason && (
+                          <div className="col-12">
+                            <label className="text-muted small fw-semibold d-block mb-1">Rejected Reason</label>
+                            <span className="text-dark d-block text-wrap" style={{ fontSize: "0.9rem", lineHeight: "1.4", whiteSpace: "pre-wrap" }}>{lead.rejectedReason}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Section: Metadata */}
                 <div className="col-12">
                   <div className="d-flex justify-content-between text-muted px-2" style={{ fontSize: "0.8rem" }}>
@@ -171,7 +209,7 @@ export default function LeadDetailsModal({ lead, onClose, onEdit }) {
             </div>
 
             {/* Footer */}
-            <div className="modal-footer px-4 py-3" style={{ borderTop: "1px solid #f1f5f9" }}>
+            <div className="modal-footer px-4 py-3" style={{ borderTop: "1px solid #f1f5f9", gap: 10 }}>
               <button
                 type="button"
                 className="btn btn-outline-secondary px-4"

@@ -79,6 +79,7 @@ export const PAGE_ACCESS_OPTIONS = [
       { key: "designations", label: "Designations" },
     ],
   },
+  { key: "my-attendance", label: "My Attendance", category: "Human Resources" },
   {
     key: "attendance",
     label: "Attendance",
@@ -151,6 +152,7 @@ export const PAGE_ACCESS_OPTIONS = [
     children: [
       { key: "payment-verifications", label: "Payment Verification" },
       { key: "budget-verifications", label: "Budget Verification" },
+      { key: "payment-accounts", label: "Payment Accounts" },
     ],
   },
   { key: "invoices", label: "Invoices", category: "Finance & Accounts" },
@@ -223,6 +225,7 @@ const ROUTE_ACCESS_RULES = [
   { pageKeys: ["projects", "task-board"], prefixes: ["/task-board"] },
   { pageKeys: ["budget-verifications", "budget-verifications-page"], prefixes: ["/budget-verifications"] },
   { pageKeys: ["accounts", "payment-verifications", "payment-verifications-page"], prefixes: ["/payment-verifications"] },
+  { pageKeys: ["accounts", "payment-accounts"], prefixes: ["/payment-accounts"] },
   { pageKeys: ["invoices", "sales", "sales-invoices", "invoice-report"], prefixes: ["/invoices", "/invoice-page", "/invoice-details", "/invoice-list", "/invoice-report"] },
   { pageKeys: ["sales", "estimates"], prefixes: ["/estimates"] },
   { pageKeys: ["sales", "payments"], prefixes: ["/payments"] },
@@ -261,6 +264,7 @@ const ROUTE_ACCESS_RULES = [
   { pageKeys: ["employees", "email-settings"], prefixes: ["/email-settings"] },
   { pageKeys: ["employees", "email-template"], prefixes: ["/email-template"] },
   { pageKeys: ["holidays"], prefixes: ["/holidays"] },
+  { pageKeys: ["my-attendance"], prefixes: ["/my-attendance"] },
   { pageKeys: ["attendance", "attendance-admin"], prefixes: ["/attendance-admin"] },
   { pageKeys: ["attendance", "attendance-employee"], prefixes: ["/attendance-employee"] },
   { pageKeys: ["attendance", "leaves"], prefixes: ["/leaves"] },
@@ -349,7 +353,24 @@ export function hasEquivalentPageKey(pageKeys, pageKey) {
     pageKeys instanceof Set
       ? pageKeys
       : new Set(normalizePageKeys(pageKeys));
-  return getEquivalentPageKeys(pageKey).some((key) => normalizedKeys.has(key));
+  
+  const equivalents = getEquivalentPageKeys(pageKey);
+  return equivalents.some((key) => {
+    if (normalizedKeys.has(key)) return true;
+    
+    // Check if the user has any specific action permission for this page
+    const base = key.split(":")[0];
+    if (
+      normalizedKeys.has(`${base}:view`) ||
+      normalizedKeys.has(`${base}:create`) ||
+      normalizedKeys.has(`${base}:edit`) ||
+      normalizedKeys.has(`${base}:delete`) ||
+      normalizedKeys.has(`${base}:export`)
+    ) {
+      return true;
+    }
+    return false;
+  });
 }
 
 export function isAlwaysAllowedPath(path) {

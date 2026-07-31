@@ -18,7 +18,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/dimension-masters")
-@CrossOrigin(origins = "http://localhost:3000")
+@CrossOrigin(origins = "https://erp.svlpackaging.com")
 public class DimensionMasterController {
 
     private final DimensionMasterService service;

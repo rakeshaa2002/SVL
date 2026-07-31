@@ -5,5 +5,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface PayrollOvertimeRepository extends JpaRepository<PayrollOvertime, Long> {
-    List<PayrollOvertime> findByDeletedFalseOrderByNameAsc();
+    List<PayrollOvertime> findByDeletedFalseOrderByCreatedAtDesc();
 }

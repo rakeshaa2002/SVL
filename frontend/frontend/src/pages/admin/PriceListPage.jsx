@@ -1495,16 +1495,16 @@ export default function PriceListPage() {
             </div>
           ) : <div />}
 
-          <div className="d-flex align-items-center gap-2 mb-2 p-1 border" style={{ borderRadius: 12, backgroundColor: "#f8fafc", width: "100%", maxWidth: 300 }}>
-            <i className="ti ti-search text-muted ms-2" style={{ fontSize: "1.1rem" }} />
+          <div className="position-relative mb-2" style={{ width: "100%", maxWidth: 300 }}>
             <input
               type="text"
-              className="form-control border-0 bg-transparent shadow-none"
+              className="form-control"
               placeholder="Search product or variant..."
-              style={{ height: 36, fontSize: "0.9rem" }}
+              style={{ height: 42, borderRadius: 10, paddingLeft: 38, fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            <i className="ti ti-search position-absolute text-muted" style={{ left: 14, top: "50%", transform: "translateY(-50%)", fontSize: "1.1rem", pointerEvents: "none" }} />
           </div>
         </div>
 
@@ -1694,22 +1694,24 @@ export default function PriceListPage() {
                                 })()}
                               </td>
                               <td>
-                                <button
-                                  className="btn btn-sm d-inline-flex align-items-center justify-content-center me-1"
-                                  style={{ backgroundColor: "#6f65d6", color: "#fff", width: 32, height: 32, padding: 0, borderRadius: 4, border: "none" }}
-                                  onClick={() => openEdit(row)}
-                                  title="Edit"
-                                >
-                                  <i className="ti ti-edit" style={{ fontSize: 14 }} />
-                                </button>
-                                <button
-                                  className="btn btn-sm d-inline-flex align-items-center justify-content-center"
-                                  style={{ backgroundColor: "#e74c3c", color: "#fff", width: 32, height: 32, padding: 0, borderRadius: 4, border: "none" }}
-                                  onClick={() => setDeleteTarget(row)}
-                                  title="Delete"
-                                >
-                                  <i className="ti ti-trash" style={{ fontSize: 14 }} />
-                                </button>
+                                <div className="d-flex align-items-center gap-2">
+                                  <button
+                                    className="btn btn-sm d-inline-flex align-items-center justify-content-center gap-1"
+                                    style={{ backgroundColor: "#6f65d6", color: "#fff",  height: 32, padding: "0 10px", borderRadius: 4, border: "none" }}
+                                    onClick={() => openEdit(row)}
+                                    title="Edit"
+                                  >
+                                    <i className="ti ti-edit" style={{ fontSize: 14 }} /><span>Edit</span>
+                                  </button>
+                                  <button
+                                    className="btn btn-sm d-inline-flex align-items-center justify-content-center"
+                                    style={{ backgroundColor: "#e74c3c", color: "#fff", width: 32, height: 32, padding: 0, borderRadius: 4, border: "none" }}
+                                    onClick={() => setDeleteTarget(row)}
+                                    title="Delete"
+                                  >
+                                    <i className="ti ti-trash" style={{ fontSize: 14 }} />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );

@@ -3,8 +3,8 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { getLeadByCustomerUserId, getLeadById, getLeads, createLead, getAssignableLeadGroups } from "../../api/leadsApi";
 import { getPrimarySources } from "../../api/primarySourceApi";
-import { getRequirementsByLeadId } from "../../api/requirementApi";
-import { approveQuotation, getQuotationById, saveQuotation } from "../../api/quotationApi";
+import { getRequirementsByLeadId, getAllRequirementsMapped } from "../../api/requirementApi";
+import { approveQuotation, getQuotationById, saveQuotation, markQuotationAccepted, markQuotationNegotiating, markQuotationRejected } from "../../api/quotationApi";
 import { getPriceList, normalizePriceListEntries } from "../../api/priceListApi";
 import { getActiveGstMasters, createGstMaster } from "../../api/gstMasterApi";
 import { getUsers } from "../../api/userAdminApi";
@@ -242,7 +242,10 @@ function applyEdit(itemId, field, rawValue, setLineItems, setEditingPrices, opti
     if (item.id !== itemId) return item;
     const next = { ...item };
     if (field === "quantity") next.quantity = safe;
-    if (field === "unitPrice") next.unitPrice = safe;
+    if (field === "unitPrice") {
+      next.unitPrice = safe;
+      if (safe > 0) next.pricingStatus = "PRICED";
+    }
     if (field === "discountPct") next.discountPct = safe;
     if (field === "gstPct") next.gstPct = safe;
     return normalizeLineItem(next, options);
@@ -272,6 +275,8 @@ function mergePendingPriceEdits(lineItems, editingPrices, options = {}) {
       ? toSafeNumber(pending.gstPct)
       : Number(item.gstPct ?? item.gstPercent ?? 0);
 
+    const finalPricingStatus = (unitPrice > 0) ? "PRICED" : item.pricingStatus;
+
     return normalizeLineItem({
       ...item,
       quantity,
@@ -279,6 +284,7 @@ function mergePendingPriceEdits(lineItems, editingPrices, options = {}) {
       pricePerUnit: unitPrice,
       discountPct,
       gstPct,
+      pricingStatus: finalPricingStatus,
     }, options);
   });
 }
@@ -441,6 +447,8 @@ function createEmptyGstRow() {
   };
 }
 
+let globalPriceListCache = null;
+
 export default function QuotationPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -452,6 +460,7 @@ export default function QuotationPage() {
   const [partyMode, setPartyMode] = useState("lead");
   const [activeTab, setActiveTab] = useState("lead");
   const [allLeads, setAllLeads] = useState([]);
+  const [requirementMap, setRequirementMap] = useState({});
   const [leadsLoading, setLeadsLoading] = useState(false);
   const [leadSearch, setLeadSearch] = useState("");
   const [leadSuggestions, setLeadSuggestions] = useState([]);
@@ -543,12 +552,20 @@ export default function QuotationPage() {
   const [gstAddPopupOpen, setGstAddPopupOpen] = useState(false);
   const [unfilledPricesPopupOpen, setUnfilledPricesPopupOpen] = useState(false);
   const [unfilledPricesList, setUnfilledPricesList] = useState([]);
+  const [changeStatusDialog, setChangeStatusDialog] = useState({
+    open: false,
+    status: "",
+    paidAmount: "",
+    notes: "",
+  });
   const [gstAddPercent, setGstAddPercent] = useState("");
   const [gstAddSaving, setGstAddSaving] = useState(false);
   const [gstAddError, setGstAddError] = useState("");
   const [gstAddContext, setGstAddContext] = useState({ mode: "summary", itemId: null });
   const [saveMessage, setSaveMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [ignoredRequirementIds, setIgnoredRequirementIds] = useState(new Set());
+  const lastProcessedRequirementsRef = useRef("");
 
   const suggestionRef = useRef(null);
   const customerSuggestionRef = useRef(null);
@@ -556,6 +573,8 @@ export default function QuotationPage() {
   const restoringDraftRef = useRef(false);
   const hydratedQuotationIdRef = useRef(null);
   const hydratedLeadIdRef = useRef(null);
+  const feesDropdownRef = useRef(null);
+  const [feesDropdownOpen, setFeesDropdownOpen] = useState(false);
 
   const customerName =
     selectedLead?.name ||
@@ -761,9 +780,18 @@ export default function QuotationPage() {
 
   useEffect(() => {
     setLeadsLoading(true);
-    getLeads()
-      .then((data) => setAllLeads(Array.isArray(data) ? data : []))
-      .catch(() => setAllLeads([]))
+    Promise.all([
+      getLeads(),
+      getAllRequirementsMapped().catch(() => ({}))
+    ])
+      .then(([leadsData, reqMap]) => {
+        setAllLeads(Array.isArray(leadsData) ? leadsData : []);
+        setRequirementMap(reqMap || {});
+      })
+      .catch(() => {
+        setAllLeads([]);
+        setRequirementMap({});
+      })
       .finally(() => setLeadsLoading(false));
   }, []);
 
@@ -929,12 +957,33 @@ export default function QuotationPage() {
   }, [customerSearch, allCustomers]);
 
   useEffect(() => {
+    if (globalPriceListCache) {
+      setPriceList(globalPriceListCache);
+      setPriceListLoading(false);
+      return;
+    }
+
+    let ignore = false;
     setPriceListLoading(true);
-    // Load the full price list for quotation building so newly added entries are available immediately.
+
     getPriceList({ page: 0, size: 5000 })
-      .then((data) => setPriceList(normalizePriceListEntries(data)))
-      .catch(() => setPriceList([]))
-      .finally(() => setPriceListLoading(false));
+      .then((data) => {
+        if (!ignore) {
+          const normalized = normalizePriceListEntries(data);
+          globalPriceListCache = normalized;
+          setPriceList(normalized);
+        }
+      })
+      .catch(() => {
+        if (!ignore) setPriceList([]);
+      })
+      .finally(() => {
+        if (!ignore) setPriceListLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -990,12 +1039,18 @@ export default function QuotationPage() {
     }
 
     const query = leadSearch.toLowerCase();
-    const filtered = allLeads.filter((lead) =>
-      [lead.leadId, lead.name].some((value) => String(value || "").toLowerCase().includes(query)),
-    );
+    const filtered = allLeads.filter((lead) => {
+      const reqs = requirementMap[lead.id];
+      const hasReqs = Array.isArray(reqs) && reqs.length > 0;
+      if (!hasReqs) return false;
+
+      return [lead.leadId, lead.name].some((value) => 
+        String(value || "").toLowerCase().includes(query)
+      );
+    });
 
     setLeadSuggestions(filtered.slice(0, 8));
-  }, [leadSearch, allLeads]);
+  }, [leadSearch, allLeads, requirementMap]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -1004,6 +1059,9 @@ export default function QuotationPage() {
       }
       if (customerSuggestionRef.current && !customerSuggestionRef.current.contains(event.target)) {
         setShowCustomerSuggestions(false);
+      }
+      if (feesDropdownRef.current && !feesDropdownRef.current.contains(event.target)) {
+        setFeesDropdownOpen(false);
       }
     }
 
@@ -1018,11 +1076,21 @@ export default function QuotationPage() {
 
     const numericId = selectedLead?.id;
     if (!numericId || (partyMode !== "lead" && partyMode !== "customer")) {
-      setRequirements([]);
+      setRequirements((prev) => (prev.length > 0 ? [] : prev));
       setRequirementsError("");
       if (!skipAutoGenerateRef.current) {
-        setLineItems([]);
+        setLineItems((prev) => (prev.length > 0 ? [] : prev));
       }
+      return;
+    }
+
+    const cachedReqs = requirementMap[numericId];
+    if (Array.isArray(cachedReqs)) {
+      setRequirements((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(cachedReqs)) return prev;
+        return cachedReqs;
+      });
+      setRequirementsLoading(false);
       return;
     }
 
@@ -1032,18 +1100,21 @@ export default function QuotationPage() {
     getRequirementsByLeadId(numericId)
       .then((data) => {
         const reqs = Array.isArray(data) ? data : [];
-        setRequirements(reqs);
+        setRequirements((prev) => {
+          if (JSON.stringify(prev) === JSON.stringify(reqs)) return prev;
+          return reqs;
+        });
       })
       .catch(() => {
         setRequirements([]);
         setRequirementsError("Failed to load requirements for this lead.");
       })
       .finally(() => setRequirementsLoading(false));
-  }, [selectedLead?.id, partyMode]);
+  }, [selectedLead?.id, partyMode, requirementMap, requirements]);
 
   useEffect(() => {
     const numericId = selectedLead?.id;
-    if (!numericId || (partyMode !== "lead" && partyMode !== "customer") || priceListLoading) {
+    if (!numericId || (partyMode !== "lead" && partyMode !== "customer")) {
       return;
     }
 
@@ -1053,28 +1124,99 @@ export default function QuotationPage() {
       return;
     }
 
+    const existingCharges = lineItems.filter(
+      (item) => item.isAdditionalCharge || item.specs?.isAdditionalCharge,
+    );
+    const existingProductItems = lineItems.filter(
+      (item) => !(item.isAdditionalCharge || item.specs?.isAdditionalCharge),
+    );
+
     if (!requirements.length) {
-      setLineItems([]);
+      if (existingProductItems.length > 0) {
+        setLineItems(existingCharges);
+      }
       setEditingPrices({});
       return;
     }
 
-    const autoItems = buildLineItemsFromRequirements(requirements, priceList, {
+    // Filter out user-deleted requirements
+    const activeRequirements = requirements.filter(r => !ignoredRequirementIds.has(String(r.id)));
+    const reqStr = JSON.stringify(activeRequirements);
+    const requirementsChanged = lastProcessedRequirementsRef.current !== reqStr;
+
+    // Guard: check if the requirement-derived line items are already loaded and match requirements
+    // (additional charges are excluded from this check so they aren't wiped out when added)
+    const hasExistingMatch = existingProductItems.length === activeRequirements.length && existingProductItems.every(item => {
+      const matchId = String(item.requirementId || item.sourceRequirementId || "");
+      return activeRequirements.some(r => String(r.id) === matchId);
+    });
+
+    // If we have a match, we normally skip rebuilding to preserve manual edits.
+    // BUT if the items are unpriced and the price list has now loaded, we must rebuild them to apply the real prices!
+    const needsPricingUpdate = !priceListLoading && priceList.length > 0 && existingProductItems.some(item => item.pricingStatus === "UNPRICED");
+
+    if (!requirementsChanged && hasExistingMatch && !needsPricingUpdate) {
+      return;
+    }
+
+    lastProcessedRequirementsRef.current = reqStr;
+
+    const autoItems = buildLineItemsFromRequirements(activeRequirements, priceList, {
       isTamilNadu,
       defaultDiscountPct: 0,
       defaultGstPct: parseNonNegativeNumber(gstPct, 0),
       defaultGstMasterId,
     });
 
-    setLineItems(autoItems);
+    // Preserve ALL manual price/discount/qty edits
+    const mergedAutoItems = autoItems.map(newItem => {
+      const existing = existingProductItems.find(e => 
+         String(e.requirementId || e.sourceRequirementId) === String(newItem.requirementId || newItem.sourceRequirementId)
+      );
+      if (existing) {
+         if (existing.designStatus !== newItem.designStatus) {
+            return newItem;
+         }
+
+         const finalUnitPrice = existing.unitPrice !== 0 ? existing.unitPrice : newItem.unitPrice;
+         const isNowPriced = finalUnitPrice > 0 || newItem.pricingStatus === "PRICED";
+         return {
+           ...newItem,
+           quantity: existing.quantity !== undefined ? existing.quantity : newItem.quantity,
+           unitPrice: finalUnitPrice,
+           discountPct: existing.discountPct !== undefined ? existing.discountPct : newItem.discountPct,
+           gstPct: existing.gstPct !== undefined ? existing.gstPct : newItem.gstPct,
+           pricingStatus: isNowPriced ? "PRICED" : "UNPRICED",
+         };
+      }
+      return newItem;
+    });
+
+    setLineItems([...mergedAutoItems, ...existingCharges]);
     setEditingPrices({});
-  }, [selectedLead?.id, partyMode, priceListLoading, requirements, priceList, isTamilNadu, gstPct, defaultGstMasterId]);
+  }, [selectedLead?.id, partyMode, priceListLoading, requirements, priceList, isTamilNadu, gstPct, defaultGstMasterId, lineItems]);
 
   const handleLeadSelect = (lead) => {
-    setSelectedLead(lead);
+    const normLead = normalizeQuotationLead(lead);
+    setSelectedLead(normLead);
     setLeadSearch(`${lead.leadId} - ${lead.name}`);
     setShowSuggestions(false);
     setSaveMessage("");
+    setIgnoredRequirementIds(new Set());
+    lastProcessedRequirementsRef.current = "";
+
+    // Batch set requirements and line items instantly
+    const reqs = requirementMap[lead.id] || [];
+    setRequirements(reqs);
+
+    const autoItems = buildLineItemsFromRequirements(reqs, priceList, {
+      isTamilNadu: isTamilNaduState(normLead.leadState || normLead.state || ""),
+      defaultDiscountPct: 0,
+      defaultGstPct: parseNonNegativeNumber(gstPct, 0),
+      defaultGstMasterId,
+    });
+    setLineItems(autoItems);
+    setEditingPrices({});
   };
 
   const handleLeadSearchChange = (event) => {
@@ -1100,6 +1242,8 @@ export default function QuotationPage() {
     setCustomerSearch(name);
     setShowCustomerSuggestions(false);
     setSaveMessage("");
+    setIgnoredRequirementIds(new Set());
+    lastProcessedRequirementsRef.current = "";
   };
 
   const handleCustomerSearchChange = (event) => {
@@ -1156,6 +1300,11 @@ export default function QuotationPage() {
   }
 
   const handleRemoveItem = (itemId) => {
+    const itemToRemove = lineItems.find(i => i.id === itemId);
+    if (itemToRemove && (itemToRemove.requirementId || itemToRemove.sourceRequirementId)) {
+      const reqId = String(itemToRemove.requirementId || itemToRemove.sourceRequirementId);
+      setIgnoredRequirementIds(prev => new Set([...prev, reqId]));
+    }
     setLineItems(previous => previous.filter(item => item.id !== itemId));
     setEditingPrices(prev => { const n = { ...prev }; delete n[itemId]; return n; });
     setSaveMessage("");
@@ -1355,7 +1504,7 @@ export default function QuotationPage() {
     navigate("/quotation-list");
   };
 
-  const canEditQuotation = !isViewOnly && !(isEmployee && quotationStatus !== QUOTATION_STATUS_DRAFT && quotationStatus !== "NEGOTIATING");
+  const canEditQuotation = !isViewOnly;
   const canApproveAsManager = ["MANAGER", "ADMIN", "SUPER_ADMIN"].includes(userRole);
   const canApproveAsTeamLead =
     userRole === "TEAM_LEAD" &&
@@ -1398,6 +1547,30 @@ export default function QuotationPage() {
   const openApproveDialog = () => {
     setApproveDialogNotes(approvalNotes || "");
     setApproveDialogOpen(true);
+  };
+
+  const handleChangeStatusSubmit = async () => {
+    setConfigError("");
+    const { status, paidAmount, notes } = changeStatusDialog;
+    if (!status) return;
+    try {
+      const pAmount = paidAmount ? Number(paidAmount) : 0;
+      let updated;
+      if (status === "ACCEPTED") {
+        updated = await markQuotationAccepted(quotationId, notes, pAmount);
+      } else if (status === "REJECTED") {
+        updated = await markQuotationRejected(quotationId, notes, pAmount);
+      } else if (status === "NEGOTIATING") {
+        updated = await markQuotationNegotiating(quotationId, notes, pAmount);
+      }
+      if (updated) {
+        setQuotationStatus(updated.status);
+      }
+      setSaveMessage("Status updated successfully!");
+      setChangeStatusDialog({ open: false, status: "", paidAmount: "", notes: "" });
+    } catch (err) {
+      setConfigError(err?.response?.data?.message || "Failed to update status.");
+    }
   };
 
   return (
@@ -1680,17 +1853,14 @@ export default function QuotationPage() {
             <div className="qp-card-label" style={{ marginBottom: 0 }}>Line items</div>
             <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
               {/* Custom Multi-select Dropdown for Fees */}
-              <div className="qp-dropdown-container" style={{ position: "relative", display: "inline-block" }}>
+              <div ref={feesDropdownRef} className="qp-dropdown-container" style={{ position: "relative", display: "inline-block" }}>
                 <button
                   type="button"
                   className="qp-btn-ghost"
                   disabled={!canEditQuotation}
                   onClick={(e) => {
                     e.stopPropagation();
-                    const dropdown = document.getElementById("additional-charges-dropdown");
-                    if (dropdown) {
-                      dropdown.style.display = dropdown.style.display === "block" ? "none" : "block";
-                    }
+                    setFeesDropdownOpen((open) => !open);
                   }}
                   style={{
                     display: "flex",
@@ -1715,9 +1885,8 @@ export default function QuotationPage() {
                   <i className="ti ti-chevron-down" style={{ fontSize: 12, marginLeft: 2 }} />
                 </button>
                 <div
-                  id="additional-charges-dropdown"
                   style={{
-                    display: "none",
+                    display: feesDropdownOpen ? "block" : "none",
                     position: "absolute",
                     top: "100%",
                     right: 0,
@@ -1830,14 +1999,6 @@ export default function QuotationPage() {
                   })}
                 </div>
               </div>
-              <script>
-                {`
-                  document.addEventListener("click", () => {
-                    const dropdown = document.getElementById("additional-charges-dropdown");
-                    if (dropdown) dropdown.style.display = "none";
-                  });
-                `}
-              </script>
 
               <button
                 type="button"
@@ -1851,11 +2012,16 @@ export default function QuotationPage() {
             </div>
           </div>
 
-          {lineItems.length === 0 && !includeDesignFee ? (
+          {requirementsLoading ? (
+            <div className="qp-empty">
+              <i className="ti ti-loader" style={{ display: "inline-block", animation: "spin 1s linear infinite", marginRight: 8 }}></i>
+              Loading requirements...
+            </div>
+          ) : lineItems.length === 0 && !includeDesignFee ? (
             <div className="qp-empty">No items yet. Click "Add item" to start.</div>
           ) : (
             <div style={{ overflowX: "auto" }}>
-              <table style={{
+              <table className="qp-items-table" style={{
                 width: "100%",
                 borderCollapse: "collapse",
                 tableLayout: "fixed",
@@ -1870,7 +2036,7 @@ export default function QuotationPage() {
                   <col style={{ width: 86 }} />
                   <col style={{ width: 152 }} />
                   <col style={{ width: 110 }} />
-                  <col style={{ width: 60 }} />
+                  <col style={{ width: 120 }} />
                 </colgroup>
 
                 <thead>
@@ -1983,6 +2149,8 @@ export default function QuotationPage() {
                                     ...prev,
                                     [item.id]: { ...prev[item.id], quantity: e.target.value },
                                   }));
+                                }}
+                                onBlur={e => {
                                   applyEdit(item.id, "quantity", e.target.value, setLineItems, setEditingPrices, {
                                     isTamilNadu,
                                     defaultGstPct: parseNonNegativeNumber(gstPct, 0),
@@ -2010,6 +2178,8 @@ export default function QuotationPage() {
                                     ...prev,
                                     [item.id]: { ...prev[item.id], unitPrice: e.target.value },
                                   }));
+                                }}
+                                onBlur={e => {
                                   applyEdit(item.id, "unitPrice", e.target.value, setLineItems, setEditingPrices, {
                                     isTamilNadu,
                                     defaultGstPct: parseNonNegativeNumber(gstPct, 0),
@@ -2038,6 +2208,8 @@ export default function QuotationPage() {
                                     ...prev,
                                     [item.id]: { ...prev[item.id], discountPct: e.target.value },
                                   }));
+                                }}
+                                onBlur={e => {
                                   applyEdit(item.id, "discountPct", e.target.value, setLineItems, setEditingPrices, {
                                     isTamilNadu,
                                     defaultGstPct: parseNonNegativeNumber(gstPct, 0),
@@ -2254,6 +2426,8 @@ export default function QuotationPage() {
                                       ...prev,
                                       [item.id]: { ...prev[item.id], quantity: e.target.value },
                                     }));
+                                  }}
+                                  onBlur={e => {
                                     applyEdit(item.id, "quantity", e.target.value, setLineItems, setEditingPrices, {
                                       isTamilNadu,
                                       defaultGstPct: parseNonNegativeNumber(gstPct, 0),
@@ -2279,6 +2453,8 @@ export default function QuotationPage() {
                                       ...prev,
                                       [item.id]: { ...prev[item.id], unitPrice: e.target.value },
                                     }));
+                                  }}
+                                  onBlur={e => {
                                     applyEdit(item.id, "unitPrice", e.target.value, setLineItems, setEditingPrices, {
                                       isTamilNadu,
                                       defaultGstPct: parseNonNegativeNumber(gstPct, 0),
@@ -2304,6 +2480,8 @@ export default function QuotationPage() {
                                       ...prev,
                                       [item.id]: { ...prev[item.id], discountPct: e.target.value },
                                     }));
+                                  }}
+                                  onBlur={e => {
                                     applyEdit(
                                       item.id,
                                       "discountPct",
@@ -2380,15 +2558,17 @@ export default function QuotationPage() {
                               </div>
                             </td>
                             <td style={{ ...lineItemCellBase, textAlign: "right" }}>
-                              <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
+                              <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                                 <button
                                   type="button"
-                                  className="qp-item-btn"
+                                  className="qp-item-btn d-inline-flex align-items-center justify-content-center"
+                                  style={{ width: "auto", padding: "0 10px", gap: "4px" }}
                                   onClick={() => openAddModal(item)}
                                   disabled={isViewOnly}
                                   title="Edit"
                                 >
                                   <i className="ti ti-edit" style={{ fontSize: 13 }} />
+                                  <span>Edit</span>
                                 </button>
                                 <button
                                   type="button"
@@ -2713,6 +2893,17 @@ export default function QuotationPage() {
                 Approve
               </button>
             )}
+            {!isViewOnly && quotationId && (
+              <button
+                type="button"
+                className="qp-btn-ghost"
+                style={{ backgroundColor: "#f8fafc", color: "#334155", borderColor: "#cbd5e1" }}
+                onClick={() => setChangeStatusDialog({ open: true, status: "ACCEPTED", paidAmount: "", notes: "" })}
+              >
+                <i className="ti ti-rotate-2" style={{ fontSize: 14 }} />
+                Change Status
+              </button>
+            )}
             <button
               type="button"
               className="qp-btn-save"
@@ -2782,6 +2973,63 @@ export default function QuotationPage() {
         }}
         onClose={closeAddModal}
       />
+
+      {/* ── Change Status dialog ── */}
+      {changeStatusDialog.open && (
+        <div className="qp-modal-overlay">
+          <div className="qp-modal">
+            <div className="qp-modal-title">Change Status</div>
+            
+            <div className="qp-field-label" style={{ marginBottom: 6 }}>New Status</div>
+            <select
+              className="qp-field-input"
+              value={changeStatusDialog.status}
+              onChange={(e) => setChangeStatusDialog(prev => ({ ...prev, status: e.target.value }))}
+            >
+              <option value="ACCEPTED">Accepted</option>
+              <option value="NEGOTIATING">Negotiating</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+
+            <div className="qp-field-label" style={{ marginTop: 16, marginBottom: 6 }}>Paid Amount (Rs.)</div>
+            <input
+              type="number"
+              className="qp-field-input"
+              placeholder="0.00"
+              value={changeStatusDialog.paidAmount}
+              onChange={(e) => setChangeStatusDialog(prev => ({ ...prev, paidAmount: e.target.value }))}
+            />
+            <div style={{ fontSize: "0.75rem", color: "#64748b", marginTop: 4 }}>Amount paid by the customer against this quotation.</div>
+
+            <div className="qp-field-label" style={{ marginTop: 16, marginBottom: 6 }}>Notes</div>
+            <textarea
+              className="qp-field-input"
+              rows={3}
+              style={{ resize: "none" }}
+              placeholder="Add notes..."
+              value={changeStatusDialog.notes}
+              onChange={(e) => setChangeStatusDialog(prev => ({ ...prev, notes: e.target.value }))}
+            />
+
+            <div className="qp-modal-actions">
+              <button
+                type="button"
+                className="qp-btn-ghost"
+                onClick={() => setChangeStatusDialog({ open: false, status: "", paidAmount: "", notes: "" })}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="qp-btn-primary"
+                onClick={handleChangeStatusSubmit}
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Approve dialog ── */}
       {approveDialogOpen && (

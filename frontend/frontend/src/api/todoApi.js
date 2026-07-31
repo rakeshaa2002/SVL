@@ -5,6 +5,11 @@ export async function getTodos() {
   return Array.isArray(response?.data) ? response.data : [];
 }
 
+export async function getTodoReport() {
+  const response = await api.get("/api/v1/todos/report");
+  return Array.isArray(response?.data) ? response.data : [];
+}
+
 export async function createTodo(payload) {
   const response = await api.post("/api/v1/todos", payload);
   return response?.data || null;

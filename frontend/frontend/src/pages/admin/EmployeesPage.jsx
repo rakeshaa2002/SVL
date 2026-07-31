@@ -254,6 +254,7 @@
     const [designations, setDesignations] = useState([]);
 
     const [showModal, setShowModal] = useState(false);
+    const [showHelpModal, setShowHelpModal] = useState(false);
     const [isEdit, setIsEdit] = useState(false);
     const [form, setForm] = useState(EMPTY_FORM);
     const [selectedId, setSelectedId] = useState(null);
@@ -320,8 +321,11 @@
     const [pageSize, setPageSize] = useState(25);
     const [totalRows, setTotalRows] = useState(0);
     const [totalPages, setTotalPages] = useState(1);
-    const [sortField, setSortField] = useState("name");
-    const [sortOrder, setSortOrder] = useState("asc");
+    // Default to newest-first so a freshly added employee appears at the top. "id"
+    // is the backend's own default sort key; sorting by name instead buried new rows
+    // wherever they fell alphabetically. Clicking any column header still overrides this.
+    const [sortField, setSortField] = useState("id");
+    const [sortOrder, setSortOrder] = useState("desc");
 
     // Bulk selection state
     const [selectedEmployeeIds, setSelectedEmployeeIds] = useState(new Set());
@@ -535,6 +539,9 @@ ${rowsHtml}
     const [filterBranches, setFilterBranches] = useState([]);
     const [filterDepartments, setFilterDepartments] = useState([]);
     const [filterDesignations, setFilterDesignations] = useState([]);
+    const [allFilterBranches, setAllFilterBranches] = useState([]);
+    const [allFilterDepartments, setAllFilterDepartments] = useState([]);
+    const [allFilterDesignations, setAllFilterDesignations] = useState([]);
     const [filterLoading, setFilterLoading] = useState(false);
 
     const activeHeadOffices = useMemo(() => (headOffices || []).filter(isActiveMaster), [headOffices]);
@@ -648,6 +655,24 @@ ${rowsHtml}
         }
       })();
     }, [showError]);
+
+    // Load all branches, departments, designations upfront for filter dropdowns (unconditional)
+    useEffect(() => {
+      (async () => {
+        try {
+          const [branches, depts, desigs] = await Promise.all([
+            getBranches(),
+            getDepartmentsMaster(),
+            getDesignations()
+          ]);
+          setAllFilterBranches(Array.isArray(branches) ? branches : []);
+          setAllFilterDepartments(Array.isArray(depts) ? depts : []);
+          setAllFilterDesignations(Array.isArray(desigs) ? desigs : []);
+        } catch {
+          // silent
+        }
+      })();
+    }, []);
 
     useEffect(() => {
       (async () => {
@@ -1177,6 +1202,15 @@ ${rowsHtml}
             <div className="d-flex align-items-center gap-2">
               <button
                 type="button"
+                className="btn btn-outline-secondary d-flex align-items-center gap-2"
+                style={{ fontWeight: "600", padding: "10px 16px", borderRadius: "10px" }}
+                onClick={() => setShowHelpModal(true)}
+              >
+                <i className="ti ti-help-circle" />
+                How it works
+              </button>
+              <button
+                type="button"
                 className="btn btn-primary d-flex align-items-center gap-2"
                 style={{ backgroundColor: "#3b82f6", borderColor: "#3b82f6", fontWeight: "600", padding: "10px 20px", borderRadius: "10px" }}
                 onClick={openAdd}
@@ -1221,6 +1255,7 @@ ${rowsHtml}
                   exportExcel={exportExcel}
                   exportCsv={exportCsv}
                   exportPdf={exportPdf}
+                  pageKey="employees"
                 />
 
                 {/* Layout View Toggle */}
@@ -1263,190 +1298,6 @@ ${rowsHtml}
               </div>
             </div>
 
-            {/* Filter Drawer */}
-            <div
-              className="position-fixed top-0 start-0 w-100 h-100"
-              style={{
-                background: "rgba(15, 23, 42, 0.32)",
-                backdropFilter: "blur(4px)",
-                WebkitBackdropFilter: "blur(4px)",
-                zIndex: 1048,
-                transition: "opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s",
-                opacity: filterOpen ? 1 : 0,
-                visibility: filterOpen ? "visible" : "hidden",
-              }}
-              onClick={() => setFilterOpen(false)}
-            />
-            <div
-              className="filter-drawer position-fixed top-0 end-0 h-100 bg-white border-start shadow-lg d-flex flex-column"
-              style={{
-                width: 380,
-                zIndex: 1049,
-                transition: "transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.4s",
-                transform: filterOpen ? "translateX(0)" : "translateX(100%)",
-                visibility: filterOpen ? "visible" : "hidden",
-              }}
-            >
-              <div className="d-flex align-items-center justify-content-between p-3 border-bottom">
-                <h6 className="mb-0 fw-bold">Filters</h6>
-                <button type="button" className="btn-close" onClick={() => setFilterOpen(false)} />
-              </div>
-              <div className="p-3" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
-                <div className="mb-3">
-                  <label className="form-label text-muted small fw-semibold">Profile Status</label>
-                  <select
-                    className="form-select"
-                    value={filters.profileStatus}
-                    onChange={(e) => setFilters((prev) => ({ ...prev, profileStatus: e.target.value }))}
-                    disabled={filterLoading}
-                  >
-                    <option value="">All</option>
-                    <option value="DRAFT">DRAFT</option>
-                    <option value="PENDING_VERIFICATION">PENDING_VERIFICATION</option>
-                    <option value="VERIFIED">VERIFIED</option>
-                  </select>
-                </div>
-                <div className="mb-3">
-                  <label className="form-label text-muted small fw-semibold">Head Office</label>
-                  <select
-                    className="form-select"
-                    value={filters.headOfficeId}
-                    onChange={(e) => {
-                      const headOfficeId = e.target.value;
-                      setFilters((prev) => ({
-                        ...prev,
-                        headOfficeId,
-                        branchId: "",
-                        departmentId: "",
-                        designationId: "",
-                      }));
-                    }}
-                    disabled={filterLoading || hoLoading}
-                  >
-                    <option value="">All</option>
-                    {[...activeHeadOffices]
-                      .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
-                      .map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                {filters.headOfficeId ? (
-                  <div className="mb-3">
-                    <label className="form-label text-muted small fw-semibold">Branch</label>
-                    <select
-                      className="form-select"
-                      value={filters.branchId}
-                      onChange={(e) => {
-                        const branchId = e.target.value;
-                        setFilters((prev) => ({
-                          ...prev,
-                          branchId,
-                          departmentId: "",
-                          designationId: "",
-                        }));
-                      }}
-                      disabled={!filters.headOfficeId || filterLoading}
-                    >
-                      <option value="">All</option>
-                      {[...activeFilterBranches]
-                        .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
-                        .map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                ) : null}
-                {filters.branchId ? (
-                  <div className="mb-3">
-                    <label className="form-label text-muted small fw-semibold">Department</label>
-                    <select
-                      className="form-select"
-                      value={filters.departmentId}
-                      onChange={(e) => {
-                        const departmentId = e.target.value;
-                        setFilters((prev) => ({
-                          ...prev,
-                          departmentId,
-                          designationId: "",
-                        }));
-                      }}
-                      disabled={!filters.branchId || filterLoading}
-                    >
-                      <option value="">All</option>
-                      {[...activeFilterDepartments]
-                        .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
-                        .map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                ) : null}
-                {filters.departmentId ? (
-                  <div className="mb-3">
-                    <label className="form-label text-muted small fw-semibold">Designation</label>
-                    <select
-                      className="form-select"
-                      value={filters.designationId}
-                      onChange={(e) => setFilters((prev) => ({ ...prev, designationId: e.target.value }))}
-                      disabled={!filters.departmentId || filterLoading}
-                    >
-                      <option value="">All</option>
-                      {[...activeFilterDesignations]
-                        .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
-                        .map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                ) : null}
-              </div>
-              <div className="p-3 border-top d-flex gap-2 position-absolute bottom-0 w-100 bg-white">
-                <button
-                  type="button"
-                  className="btn btn-light w-50"
-                  style={{ borderRadius: 8, fontWeight: "600" }}
-                  onClick={() => {
-                    const cleared = {
-                      headOfficeId: "",
-                      branchId: "",
-                      departmentId: "",
-                      designationId: "",
-                      profileStatus: "",
-                    };
-                    setFilters(cleared);
-                    setAppliedFilters(cleared);
-                    setPage(1);
-                    setFilterBranches([]);
-                    setFilterDepartments([]);
-                    setFilterDesignations([]);
-                    setFilterOpen(false);
-                  }}
-                >
-                  Clear
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary w-50"
-                  style={{ borderRadius: 8, fontWeight: "600", backgroundColor: "#3b82f6", borderColor: "#3b82f6" }}
-                  onClick={() => {
-                    setAppliedFilters(filters);
-                    setPage(1);
-                    setFilterOpen(false);
-                  }}
-                >
-                  Apply
-                </button>
-              </div>
-            </div>
 
             {gridView ? (
               <div className="row g-3 mb-4">
@@ -2182,6 +2033,233 @@ ${rowsHtml}
             </div>
           </div>
         )}
+
+        {/* How it works Modal */}
+        {showHelpModal && (
+          <div className="avm-backdrop" role="presentation" onClick={() => setShowHelpModal(false)}>
+            <div className="avm-modal" style={{ maxWidth: "620px" }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+              <div className="avm-modal-header">
+                <h2 className="avm-modal-title">How employee onboarding works</h2>
+                <button type="button" className="avm-modal-close" onClick={() => setShowHelpModal(false)} aria-label="Close">
+                  ×
+                </button>
+              </div>
+              <div className="avm-body">
+                <ol className="ps-3 mb-0" style={{ lineHeight: 1.9 }}>
+                  <li>
+                    <strong>Add Employee</strong> — fill in the basic details (name, email, branch,
+                    department, designation) and save. The employee record is created with profile
+                    status <span className="badge bg-secondary">DRAFT</span>.
+                  </li>
+                  <li>
+                    <strong>Mail goes out</strong> — an offer letter / profile-completion link is
+                    emailed to the employee automatically.
+                  </li>
+                  <li>
+                    <strong>Employee submits the form</strong> — they open the link and fill in the
+                    rest of their profile (personal details, bank info, documents).
+                  </li>
+                  <li>
+                    <strong>You verify it</strong> — open <em>Verify Employee Profile</em> for that
+                    employee and Approve or Reject each field/document. Once everything is approved,
+                    profile status becomes <span className="badge bg-success">VERIFIED</span>.
+                  </li>
+                  <li>
+                    <strong>Create their login</strong> — go to <em>User Admin → Add User</em>, pick
+                    the matching Head Office / Branch / Department / Designation, and select this
+                    employee from the target-employee dropdown to create their user account.
+                  </li>
+                </ol>
+              </div>
+              <div className="avm-footer">
+                <div></div>
+                <div className="avm-footer-right">
+                  <button type="button" className="avm-btn primary" onClick={() => setShowHelpModal(false)}>
+                    Got it
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Filter Drawer */}
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100"
+          style={{
+            background: "rgba(15, 23, 42, 0.32)",
+            zIndex: 1048,
+            transition: "opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s",
+            opacity: filterOpen ? 1 : 0,
+            visibility: filterOpen ? "visible" : "hidden",
+          }}
+          onClick={() => setFilterOpen(false)}
+        />
+        <div
+          className="filter-drawer position-fixed top-0 end-0 h-100 bg-white border-start shadow-lg d-flex flex-column"
+          style={{
+            width: 380,
+            zIndex: 1049,
+            transition: "transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.4s",
+            transform: filterOpen ? "translateX(0)" : "translateX(100%)",
+            visibility: filterOpen ? "visible" : "hidden",
+          }}
+        >
+          <div className="d-flex align-items-center justify-content-between p-3 border-bottom">
+            <h6 className="mb-0 fw-bold">Filters</h6>
+            <button type="button" className="btn-close" onClick={() => setFilterOpen(false)} />
+          </div>
+          <div className="p-3" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
+            <div className="mb-3">
+              <label className="form-label text-muted small fw-semibold">Profile Status</label>
+              <select
+                className="form-select"
+                value={filters.profileStatus}
+                onChange={(e) => setFilters((prev) => ({ ...prev, profileStatus: e.target.value }))}
+                disabled={filterLoading}
+              >
+                <option value="">All</option>
+                <option value="DRAFT">DRAFT</option>
+                <option value="PENDING_VERIFICATION">PENDING_VERIFICATION</option>
+                <option value="VERIFIED">VERIFIED</option>
+              </select>
+            </div>
+            <div className="mb-3">
+              <label className="form-label text-muted small fw-semibold">Head Office</label>
+              <select
+                className="form-select"
+                value={filters.headOfficeId}
+                onChange={(e) => {
+                  const headOfficeId = e.target.value;
+                  setFilters((prev) => ({
+                    ...prev,
+                    headOfficeId,
+                    branchId: "",
+                    departmentId: "",
+                    designationId: "",
+                  }));
+                }}
+                disabled={filterLoading || hoLoading}
+              >
+                <option value="">All</option>
+                {[...activeHeadOffices]
+                  .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+                  .map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="mb-3">
+              <label className="form-label text-muted small fw-semibold">Branch</label>
+              <select
+                className="form-select"
+                value={filters.branchId}
+                onChange={(e) => {
+                  const branchId = e.target.value;
+                  setFilters((prev) => ({
+                    ...prev,
+                    branchId,
+                    departmentId: "",
+                    designationId: "",
+                  }));
+                }}
+                disabled={filterLoading}
+              >
+                <option value="">All</option>
+                {(filters.headOfficeId ? [...activeFilterBranches] : [...(allFilterBranches || []).filter(isActiveMaster)])
+                  .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="mb-3">
+              <label className="form-label text-muted small fw-semibold">Department</label>
+              <select
+                className="form-select"
+                value={filters.departmentId}
+                onChange={(e) => {
+                  const departmentId = e.target.value;
+                  setFilters((prev) => ({
+                    ...prev,
+                    departmentId,
+                    designationId: "",
+                  }));
+                }}
+                disabled={filterLoading}
+              >
+                <option value="">All</option>
+                {(filters.branchId ? [...activeFilterDepartments] : [...(allFilterDepartments || []).filter(isActiveMaster)])
+                  .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="mb-3">
+              <label className="form-label text-muted small fw-semibold">Designation</label>
+              <select
+                className="form-select"
+                value={filters.designationId}
+                onChange={(e) => setFilters((prev) => ({ ...prev, designationId: e.target.value }))}
+                disabled={filterLoading}
+              >
+                <option value="">All</option>
+                {(filters.departmentId ? [...activeFilterDesignations] : [...(allFilterDesignations || []).filter(isActiveMaster)])
+                  .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+          <div className="p-3 border-top d-flex gap-2 position-absolute bottom-0 w-100 bg-white">
+            <button
+              type="button"
+              className="btn btn-light w-50"
+              style={{ borderRadius: 8, fontWeight: "600" }}
+              onClick={() => {
+                const cleared = {
+                  headOfficeId: "",
+                  branchId: "",
+                  departmentId: "",
+                  designationId: "",
+                  profileStatus: "",
+                };
+                setFilters(cleared);
+                setAppliedFilters(cleared);
+                setPage(1);
+                setFilterBranches([]);
+                setFilterDepartments([]);
+                setFilterDesignations([]);
+                setFilterOpen(false);
+              }}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary w-50"
+              style={{ borderRadius: 8, fontWeight: "600", backgroundColor: "#3b82f6", borderColor: "#3b82f6" }}
+              onClick={() => {
+                setAppliedFilters(filters);
+                setPage(1);
+                setFilterOpen(false);
+              }}
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+
         {/* Floating Bulk Actions Bar */}
         {selectedEmployeeIds.size > 0 && (
           <div

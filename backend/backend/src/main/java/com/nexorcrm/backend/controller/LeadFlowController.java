@@ -40,6 +40,12 @@ public class LeadFlowController {
         return leadFlowService.getFlowGroups();
     }
 
+    @GetMapping("/list")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER','EMPLOYEE')")
+    public List<Map<String, Object>> listFlows() {
+        return leadFlowService.listFlows();
+    }
+
     @PutMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public LeadFlowResponse updateFlow(@Valid @RequestBody LeadFlowRequest request,

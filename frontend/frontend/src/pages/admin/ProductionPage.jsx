@@ -82,6 +82,7 @@ export default function ProductionPage() {
       const data = await getProductionRequests();
       const rows = Array.isArray(data) ? data : [];
       const visibleStockRequests = await getStockRequests().catch(() => []);
+      setStockStatusRequests(visibleStockRequests);
       const enrichedRows = await Promise.all(
         rows.map(async (deal) => {
           const sourceLeadId = deal?.sourceLeadId;
@@ -186,25 +187,33 @@ export default function ProductionPage() {
         items,
       };
       
+      let matchedDeal = selectedDeal;
+      if (!matchedDeal && leadId) {
+        matchedDeal = deals.find(d => String(d.id) === String(leadId));
+      }
+
       // Include deal/lead info if a deal was selected
-      if (selectedDeal?.id) {
-        payload.dealId = selectedDeal.id;
-        payload.leadId = selectedDeal?.sourceLeadId;
-        payload.leadName = leadName || selectedDeal?.name || "";
+      if (matchedDeal?.id) {
+        payload.dealId = matchedDeal.id;
+        payload.leadId = matchedDeal?.sourceLeadId;
+        payload.leadName = leadName || matchedDeal?.name || "";
       } else if (leadId) {
         // For global creation, use provided leadId/leadName if available
         payload.leadId = leadId;
         payload.leadName = leadName || "";
+      } else {
+        throw new Error("A deal or lead must be selected");
       }
       
       const req = await createStockRequest(payload);
       if (req?.id) {
         // Only update deal status if a deal was selected
-        if (selectedDeal?.id) {
-          await updateDealStatus(selectedDeal.id, "Stock Request");
+        if (matchedDeal?.id) {
+          await updateDealStatus(matchedDeal.id, "Stock Request");
         }
         setShowStockRequestModal(false);
         setSelectedDeal(null);
+        load();
       }
     } catch (err) {
       setStockRequestError(extractApiErrorMessage(err, "Failed to create stock request"));
@@ -345,6 +354,16 @@ export default function ProductionPage() {
                       <td className="text-end">
                         <div className="d-flex justify-content-end gap-2">
                           <button
+                            className="btn btn-sm btn-outline-success"
+                            style={{ borderRadius: 8, fontWeight: "600" }}
+                            onClick={() => {
+                              setSelectedDeal(deal);
+                              setShowStockRequestModal(true);
+                            }}
+                          >
+                            <i className="ti ti-package me-1"></i>Stock
+                          </button>
+                          <button
                             className="btn btn-sm btn-outline-primary"
                             style={{ borderRadius: 8, fontWeight: "600" }}
                             onClick={() => navigate(`/production-detail/${deal.id}`)}
@@ -425,15 +444,16 @@ export default function ProductionPage() {
 
       <StockRequestFormModal
         open={showStockRequestModal}
+        title={selectedDeal?.id ? "Create Stock Request for Deal" : "Create Stock Request"}
         leadId={selectedDeal?.id}
-        initialLeadName={selectedDeal?.id ? `Deal #${selectedDeal?.id} - ${selectedDeal?.name || ""}` : ""}
+        initialLeadName={selectedDeal?.id ? `Deal #${selectedDeal?.id} - ${selectedDeal?.name || selectedDeal?.requirementType || ""}` : ""}
         leadOptions={
           selectedDeal?.id
-            ? [{ id: selectedDeal.id, displayId: selectedDeal.id, name: selectedDeal?.name || "" }]
-            : []
+            ? [{ id: selectedDeal.id, displayId: selectedDeal.id, name: selectedDeal?.name || selectedDeal?.requirementType || "" }]
+            : deals.map(d => ({ id: d.id, displayId: d.id, name: d.name || d.requirementType || "" }))
         }
         itemOptions={stockItems}
-        requireLeadId={false}
+        requireLeadId={true}
         onClose={() => {
           setShowStockRequestModal(false);
           setSelectedDeal(null);

@@ -91,7 +91,7 @@
   padding: 0.95rem;
   border: 1px solid #eef2f7;
   border-radius: 0.9rem;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
 }
 
 .lead-info-section .row.g-4 {
@@ -292,7 +292,7 @@
   height: 32px;
   border: 1px solid #d0d5dd;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   color: #45597a;
   transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
 }
@@ -599,7 +599,7 @@
 }
 
 .spec-viewer-modal {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.875rem;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
   width: 90%;

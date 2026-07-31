@@ -7,6 +7,7 @@ import com.nexorcrm.backend.service.EmployeeService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import org.springframework.core.io.Resource;
@@ -15,6 +16,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/employees")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER','TEAM_LEAD','EMPLOYEE')")
 public class EmployeeController {
 
     private final EmployeeService employeeService;
@@ -78,11 +80,13 @@ public class EmployeeController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public EmployeeResponse create(@Valid @RequestBody EmployeeRequest request) {
         return employeeService.create(request);
     }
 
     @PostMapping(value = "/onboard", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public EmployeeResponse onboard(@ModelAttribute EmployeeOnboardRequest request) {
         return employeeService.onboard(request);
     }
@@ -98,6 +102,7 @@ public class EmployeeController {
     }
 
     @PutMapping(value = "/{id}/onboard", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public EmployeeResponse onboardUpdate(@PathVariable Long id, @ModelAttribute EmployeeOnboardRequest request) {
         return employeeService.onboardUpdate(id, request);
     }
@@ -108,6 +113,7 @@ public class EmployeeController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public void delete(@PathVariable Long id) {
         employeeService.delete(id);
     }

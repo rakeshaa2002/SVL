@@ -10,5 +10,5 @@ import java.util.Optional;
 @Repository
 public interface CampaignLeadRepository extends JpaRepository<CampaignLead, Long> {
     Optional<CampaignLead> findByLeadId(String leadId);
-    List<CampaignLead> findByLeadStatus(String leadStatus);
+    List<CampaignLead> findByLeadStatusOrderByIdDesc(String leadStatus);
 }

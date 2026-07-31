@@ -37,6 +37,13 @@ public class BranchWorkflowConfigService {
         this.userRepository = userRepository;
     }
 
+    public List<BranchWorkflowConfigResponse> listAll() {
+        return repository.findAll().stream()
+                .map(this::toResponse)
+                .sorted(Comparator.comparing(BranchWorkflowConfigResponse::getBranchName, Comparator.nullsLast(String::compareToIgnoreCase)))
+                .toList();
+    }
+
     public BranchWorkflowConfigResponse getByBranchId(Long branchId) {
         BranchMaster branch = branchRepository.findById(branchId)
                 .orElseThrow(() -> new EntityNotFoundException("Branch not found"));

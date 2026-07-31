@@ -377,21 +377,19 @@ export default function LeaveSettingsPage() {
         </div>
 
         {/* Policies table card */}
-        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
           {/* Table Controls Bar */}
           <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
-            <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 350 }}>
-              <div className="input-group">
-                <span className="input-group-text bg-white border-end-0" style={{ borderRadius: "8px 0 0 8px" }}><i className="ti ti-search text-muted" /></span>
-                <input
-                  type="text"
-                  className="form-control border-start-0"
-                  style={{ borderRadius: "0 8px 8px 0", height: 38 }}
-                  placeholder="Search policies..."
-                  value={searchQuery}
-                  onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-                />
-              </div>
+            <div className="position-relative flex-grow-1" style={{ maxWidth: 350 }}>
+              <input
+                type="text"
+                className="form-control"
+                style={{ height: 38, borderRadius: 8, paddingLeft: 36, fontSize: "0.9rem", backgroundColor: "#fff" }}
+                placeholder="Search policies..."
+                value={searchQuery}
+                onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+              />
+              <i className="ti ti-search position-absolute text-muted" style={{ left: 12, top: "50%", transform: "translateY(-50%)", fontSize: "1rem", pointerEvents: "none" }} />
             </div>
 
             <div className="d-flex align-items-center gap-2">

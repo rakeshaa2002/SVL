@@ -242,7 +242,7 @@ public class UserGroupService {
         assertCanManageGroups(actor);
 
         if (actor.getRole() == Role.SUPER_ADMIN) {
-            return userGroupRepository.findAllByOrderByNameAsc()
+            return userGroupRepository.findAllByOrderByIdDesc()
                     .stream()
                     .map(this::toResponse)
                     .toList();
@@ -254,7 +254,7 @@ public class UserGroupService {
             assertActorHasDepartmentScope(actor);
         }
         List<UserGroup> rows = userGroupRepository
-                .findByInstitutionNameIgnoreCaseOrderByNameAsc(actor.getInstitutionName())
+                .findByInstitutionNameIgnoreCaseOrderByIdDesc(actor.getInstitutionName())
                 .stream()
                 .filter(group -> isGroupVisibleToActor(actor, group))
                 .toList();
@@ -412,7 +412,7 @@ public class UserGroupService {
     }
 
     private List<UserGroup> resolveImplicitSystemGroupsForActor(User actor) {
-        List<UserGroup> allGroups = userGroupRepository.findAllByOrderByNameAsc();
+        List<UserGroup> allGroups = userGroupRepository.findAllByOrderByIdDesc();
         return allGroups.stream()
                 .filter(UserGroup::isSystemGroup)
                 .filter(group -> appliesSystemGroupToActor(group, actor))

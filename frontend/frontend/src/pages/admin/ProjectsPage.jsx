@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   getProjects,
   createProject,
@@ -10,6 +12,89 @@ import { getProjectTypes } from "../../api/projectTypeApi";
 import { extractApiErrorMessage } from "../../utils/errorMessage";
 import { useToast } from "../../components/system/ToastProvider";
 import PageSizeSelector from "../../components/admin/PageSizeSelector";
+
+const EXPORT_COLUMNS = [
+  { key: "name", label: "Project Name", get: (r) => r.name || r.projectName || "-" },
+  { key: "type", label: "Type", get: (r) => r.type || r.projectType || "-" },
+  { key: "status", label: "Status", get: (r) => r.status || r.projectStatus || "-" },
+  { key: "description", label: "Description", get: (r) => r.description || "-" },
+];
+
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportProjectsExcel(rows, columns) {
+  const escapeXml = (unsafe) =>
+    String(unsafe ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const headerHtml = `      <tr>${columns.map((c) => `<th>${escapeXml(c.label)}</th>`).join("")}</tr>`;
+  const rowsHtml = rows.map(
+    (row) => `      <tr>${columns.map((c) => `<td>${escapeXml(c.get(row))}</td>`).join("")}</tr>`
+  ).join("\n");
+
+  const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>Projects</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+  downloadTextFile(`projects-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+}
+
+function exportProjectsPdf(rows, columns) {
+  const doc = new jsPDF({ orientation: columns.length > 5 ? "landscape" : "portrait", unit: "pt", format: "a4" });
+  doc.setFontSize(14);
+  doc.text("Projects List", 40, 40);
+  doc.setFontSize(10);
+  doc.text(`Generated: ${new Date().toLocaleString()}`, 40, 58);
+
+  autoTable(doc, {
+    startY: 70,
+    head: [columns.map((c) => c.label)],
+    body: rows.map((row) => columns.map((c) => c.get(row))),
+    theme: "striped",
+    styles: { fontSize: 9, cellPadding: 6 },
+    headStyles: { fillColor: [59, 130, 246] },
+  });
+
+  doc.save(`projects-${Date.now()}.pdf`);
+}
 
 const EMPTY_FORM = {
   name: "",
@@ -50,6 +135,13 @@ export default function ProjectsPage() {
   const [searchText, setSearchText] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  // Export states
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormat, setExportFormat] = useState("pdf");
+  const [exportCols, setExportCols] = useState(() =>
+    Object.fromEntries(EXPORT_COLUMNS.map((c) => [c.key, true]))
+  );
 
   const loadProjects = async () => {
     setLoading(true);
@@ -207,6 +299,22 @@ export default function ProjectsPage() {
     }
   };
 
+  const toggleExportCol = (key) => {
+    setExportCols((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const activeExportColumns = EXPORT_COLUMNS.filter((c) => exportCols[c.key]);
+
+  const runCustomExport = () => {
+    if (activeExportColumns.length === 0) return;
+    if (exportFormat === "excel") {
+      exportProjectsExcel(filteredRows, activeExportColumns);
+    } else {
+      exportProjectsPdf(filteredRows, activeExportColumns);
+    }
+    setShowExportModal(false);
+  };
+
   return (
     <div className="container-fluid content">
       <div className="card border-0 shadow-sm p-4 mb-4 bg-white" style={{ borderRadius: 12 }}>
@@ -242,6 +350,30 @@ export default function ProjectsPage() {
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
+            </div>
+
+            <div className="dropdown">
+              <button className="btn btn-white border d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
+                <i className="ti ti-download text-muted" />Export
+              </button>
+              <ul className="dropdown-menu dropdown-menu-end p-2">
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportProjectsPdf(filteredRows, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-pdf me-1 text-danger" />Export as PDF
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportProjectsExcel(filteredRows, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-xls me-1 text-success" />Export as Excel
+                  </button>
+                </li>
+                <li><hr className="dropdown-divider" /></li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => setShowExportModal(true)}>
+                    <i className="ti ti-columns me-1 text-primary" />Custom Column Export...
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
 

@@ -26,6 +26,14 @@ public class TimesheetService {
                 .stream().map(this::toResponse).toList();
     }
 
+    public List<TimesheetResponse> listMine(Long employeeId) {
+        if (employeeId == null) {
+            return List.of();
+        }
+        return repository.findByEmployeeIdAndDeletedFalseOrderByIdDesc(employeeId)
+                .stream().map(this::toResponse).toList();
+    }
+
     public TimesheetResponse create(TimesheetRequest request) {
         Timesheet t = new Timesheet();
         apply(t, request);

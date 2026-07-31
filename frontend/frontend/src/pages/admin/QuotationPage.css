@@ -37,7 +37,7 @@
   padding: 7px 14px;
   border: 1.5px solid #d1d5db;
   border-radius: 8px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   font-size: 13px;
   font-weight: 500;
   font-family: 'DM Sans', sans-serif;
@@ -87,7 +87,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   transition: all 0.2s ease;
   font-size: 18px;
   color: #4b5563;
@@ -113,7 +113,7 @@
 
 /* ── Cards ── */
 .qp-card {
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   border: 1px solid #e2e5ea;
   border-radius: 14px;
   padding: 20px;
@@ -172,7 +172,7 @@
   width: 100%;
   transition: border-color 0.15s;
 }
-.qp-field-input:focus { border-color: #45597a; background: #fff; }
+.qp-field-input:focus { border-color: #45597a; background: var(--bs-card-bg, #ffffff); }
 
 .qp-field-readonly {
   padding: 8px 11px;
@@ -203,7 +203,7 @@
   left: 0;
   right: 0;
   z-index: 1050;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   border: 1.5px solid #d1d5db;
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
@@ -328,7 +328,7 @@
   border-left: 3px solid #ef4444;
   margin: 0 -20px;
   padding: 12px 20px;
-  background: #fff8f8;
+  background: var(--bs-card-bg, #ffffff);
   border-bottom: 1px solid #f3f4f6;
 }
 
@@ -399,7 +399,7 @@
   height: 28px;
   border: 1.5px solid #e5e7eb;
   border-radius: 6px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -557,7 +557,7 @@
   padding: 10px 24px;
   border: none;
   border-radius: 9px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   font-size: 14px;
   font-weight: 700;
   font-family: 'DM Sans', sans-serif;
@@ -659,7 +659,7 @@
 }
 
 .qp-modal {
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 16px;
   padding: 24px;
   width: 100%;
@@ -683,7 +683,7 @@
 
 /* ── GST popup ── */
 .qp-gst-popup {
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 12px;
   padding: 24px;
   width: 340px;
@@ -767,7 +767,7 @@
 }
 
 .qp-items-table tbody tr.no-slab {
-  background: #fffcf5;
+  background: var(--bs-card-bg, #ffffff);
   border-left: 3px solid #f0ad4e;
 }
 
@@ -784,9 +784,19 @@
   text-align: right;
   display: block;
   transition: border-color 0.15s;
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 .qp-items-table input[type="number"]:focus {
   border-color: #45597a;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
+}
+
+/* Native spin buttons sit inside the right padding and overlap right-aligned
+   digits (e.g. a trailing "0" renders clipped behind the arrows) — drop them. */
+.qp-items-table input[type="number"]::-webkit-outer-spin-button,
+.qp-items-table input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }

@@ -3706,7 +3706,7 @@ export default function LeadEditPage({ leadIdOverride } = {}) {
                           </h6>
                           <p className="text-muted mb-2" style={{ fontSize: "0.875rem" }}>
                             {log.actor && <span>By: <strong>{log.actor}</strong></span>}
-                            {log.actor && log.createdAt && <span className="mx-2">â€¢</span>}
+                            {log.actor && log.createdAt && <span className="mx-2">&bull;</span>}
                             {log.createdAt && <span>{formatDateTime(log.createdAt)}</span>}
                           </p>
                           {log.details && (

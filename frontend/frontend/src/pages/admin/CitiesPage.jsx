@@ -78,7 +78,7 @@ export default function CitiesPage() {
                     <td><StatusBadge className={row.statusClass} iconClass="ti ti-point-filled me-1">{row.status}</StatusBadge></td>
                     <td>
                       <div className="action-icon d-inline-flex">
-                        <a href="#" data-bs-toggle="modal" data-bs-target="#edit_cities" className="me-2"><i className="ti ti-edit" /></a>
+                        <a href="#" data-bs-toggle="modal" data-bs-target="#edit_cities" className="me-2 d-inline-flex align-items-center justify-content-center gap-1"><i className="ti ti-edit" /><span>Edit</span></a>
                         <a href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#delete_modal"><i className="ti ti-trash" /></a>
                       </div>
                     </td>

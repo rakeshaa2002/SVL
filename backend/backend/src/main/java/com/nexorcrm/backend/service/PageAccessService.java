@@ -244,16 +244,32 @@ public class PageAccessService {
                 .toList();
     }
 
+    private static final Set<String> VALID_ACTIONS = Set.of("view", "create", "edit", "delete", "export");
+
     private List<String> sanitizeKeys(List<String> pageKeys) {
         if (pageKeys == null || pageKeys.isEmpty()) {
             return List.of();
         }
         Set<String> dedup = new LinkedHashSet<>();
-        Set<String> allowed = defaultKeys().stream().collect(Collectors.toSet());
+        Set<String> allowed = new java.util.HashSet<>(defaultKeys());
         for (String key : pageKeys) {
             String normalized = String.valueOf(key == null ? "" : key).trim().toLowerCase(Locale.ROOT);
-            if (StringUtils.hasText(normalized) && allowed.contains(normalized)) {
+            if (!StringUtils.hasText(normalized)) continue;
+
+            // Accept bare page keys (legacy full-access)
+            if (allowed.contains(normalized)) {
                 dedup.add(normalized);
+                continue;
+            }
+
+            // Accept granular action keys like "crm-leads:view"
+            int colonIdx = normalized.lastIndexOf(':');
+            if (colonIdx > 0) {
+                String baseKey = normalized.substring(0, colonIdx);
+                String action = normalized.substring(colonIdx + 1);
+                if (allowed.contains(baseKey) && VALID_ACTIONS.contains(action)) {
+                    dedup.add(normalized);
+                }
             }
         }
         return new ArrayList<>(dedup);

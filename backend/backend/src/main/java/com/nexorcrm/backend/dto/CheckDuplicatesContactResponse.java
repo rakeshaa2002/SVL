@@ -7,6 +7,7 @@ public class CheckDuplicatesContactResponse {
     private Long matchedLeadId;
     private String matchedLeadRef;
     private String matchedLeadName;
+    private String duplicateReason;
 
     public String getMobile() { return mobile; }
     public void setMobile(String mobile) { this.mobile = mobile; }
@@ -18,4 +19,6 @@ public class CheckDuplicatesContactResponse {
     public void setMatchedLeadRef(String matchedLeadRef) { this.matchedLeadRef = matchedLeadRef; }
     public String getMatchedLeadName() { return matchedLeadName; }
     public void setMatchedLeadName(String matchedLeadName) { this.matchedLeadName = matchedLeadName; }
+    public String getDuplicateReason() { return duplicateReason; }
+    public void setDuplicateReason(String duplicateReason) { this.duplicateReason = duplicateReason; }
 }

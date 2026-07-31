@@ -18,7 +18,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/unit-masters")
-@CrossOrigin(origins = "http://localhost:3000")
+@CrossOrigin(origins = "https://erp.svlpackaging.com")
 public class UnitMasterController {
 
     private final UnitMasterService service;

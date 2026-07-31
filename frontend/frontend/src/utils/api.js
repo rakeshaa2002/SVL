@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8082'
+const API_BASE = import.meta.env.VITE_API_URL || 'https://erp.svlpackaging.com'
 
 let accessToken = null
 
@@ -30,9 +30,16 @@ export function attachAuthHandlers({ handleAuthFailure, handleTokenRefreshed } =
   onTokenRefreshed = handleTokenRefreshed || null
 }
 
+// Without a timeout a request that is accepted but never answered (hung backend,
+// stalled DB query, black-holed proxy) leaves its promise permanently pending, so
+// `finally` never runs and the caller's spinner spins forever. This is the only way
+// a correctly-written try/catch/finally fetch can still hang, so the ceiling matters.
+const REQUEST_TIMEOUT_MS = 30000
+
 const api = axios.create({
   baseURL: API_BASE,
   withCredentials: true,
+  timeout: REQUEST_TIMEOUT_MS,
 })
 
 api.interceptors.request.use((config) => {

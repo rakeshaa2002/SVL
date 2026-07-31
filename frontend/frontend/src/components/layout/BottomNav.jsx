@@ -117,14 +117,24 @@ export default function BottomNav() {
   if (isCustomer) {
     navItems = [
       {
-        to: "/portal/chat",
-        label: "Chat",
-        icon: "ti ti-message",
+        to: "/portal/dashboard",
+        label: "Dashboard",
+        icon: "ti ti-layout-dashboard",
       },
       {
         to: "/portal/status",
         label: "Status",
         icon: "ti ti-checklist",
+      },
+      {
+        to: "/portal/invoice",
+        label: "Invoice",
+        icon: "ti ti-file-invoice",
+      },
+      {
+        to: "/portal/profile",
+        label: "Profile",
+        icon: "ti ti-building",
       },
     ];
   } else if (isVendor) {
@@ -230,6 +240,7 @@ export default function BottomNav() {
             className={`bottom-nav-bar__item${isProfileActive ? " is-active" : ""}`}
             onClick={() => setShowProfileMenu((prev) => !prev)}
             style={{ background: "none", border: "none" }}
+            data-access-lock-menu
           >
             <div className="bottom-nav-bar__icon-wrap">
               <i className={`${item.icon} bottom-nav-bar__icon`}></i>
@@ -250,6 +261,7 @@ export default function BottomNav() {
                 type="button"
                 className="bottom-nav-bar__profile-item bottom-nav-bar__profile-item--danger"
                 onClick={handleLogout}
+                data-access-lock-allow
               >
                 <i className="ti ti-logout"></i>
                 <span>Logout</span>

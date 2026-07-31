@@ -23,15 +23,18 @@ public class LeaveService {
     private final EmployeeRepository employeeRepository;
     private final LeaveSettingsService settingsService;
     private final UserRepository userRepository;
+    private final SystemNotificationService notificationService;
 
     public LeaveService(LeaveRepository repository, 
                         EmployeeRepository employeeRepository, 
                         LeaveSettingsService settingsService,
-                        UserRepository userRepository) {
+                        UserRepository userRepository,
+                        SystemNotificationService notificationService) {
         this.repository = repository;
         this.employeeRepository = employeeRepository;
         this.settingsService = settingsService;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     public List<LeaveResponse> list() {
@@ -39,10 +42,23 @@ public class LeaveService {
                 .stream().map(this::toResponse).toList();
     }
 
+    public List<LeaveResponse> listMine(Long employeeId) {
+        if (employeeId == null) {
+            return List.of();
+        }
+        return repository.findByEmployeeIdAndDeletedFalseOrderByFromDateDesc(employeeId)
+                .stream().map(this::toResponse).toList();
+    }
+
     public LeaveResponse create(LeaveRequest request) {
         Leave leave = new Leave();
         apply(leave, request);
-        return toResponse(repository.save(leave));
+        Leave saved = repository.save(leave);
+        if (saved.getEmployeeId() != null) {
+            userRepository.findByEmployeeIdAndIsDeletedFalse(saved.getEmployeeId())
+                    .ifPresent(u -> notificationService.createNotification(u.getId(), "Leave Request Submitted", "Your leave request has been submitted.", "/leaves"));
+        }
+        return toResponse(saved);
     }
 
     public LeaveResponse update(Long id, LeaveRequest request) {
@@ -70,7 +86,12 @@ public class LeaveService {
         }
 
         apply(leave, request);
-        return toResponse(repository.save(leave));
+        Leave saved = repository.save(leave);
+        if (("APPROVED".equals(newStatus) || "DECLINED".equals(newStatus)) && saved.getEmployeeId() != null) {
+            userRepository.findByEmployeeIdAndIsDeletedFalse(saved.getEmployeeId())
+                    .ifPresent(u -> notificationService.createNotification(u.getId(), "Leave " + newStatus, "Your leave request has been " + newStatus.toLowerCase() + ".", "/leaves"));
+        }
+        return toResponse(saved);
     }
 
     public void delete(Long id) {

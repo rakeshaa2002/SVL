@@ -648,7 +648,7 @@ function UseradminPage() {
           right: -350px;
           width: 350px;
           height: 100vh;
-          background: #ffffff;
+          background: var(--bs-card-bg, #ffffff);
           box-shadow: -10px 0 30px rgba(0, 0, 0, 0.1);
           z-index: 1040;
           transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -869,7 +869,7 @@ function UseradminPage() {
       </div>
 
       {/* Main Table Card */}
-      <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+      <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
         {/* Category Tabs Interface */}
         <div className="border-bottom bg-light px-3 pt-2">
           <ul className="nav nav-tabs border-0" role="tablist">
@@ -952,7 +952,7 @@ function UseradminPage() {
           {(activeTab === "users" || activeTab === "customers") && (
             <div className="tab-pane fade show active">
               <div className="table-responsive">
-                <table className="table table-hover align-middle mb-0">
+                <table className="table table-hover align-middle mb-0 text-nowrap">
                   <thead className="table-light">
                     <tr>
                       <th style={{ width: 40 }} className="ps-4">
@@ -968,7 +968,7 @@ function UseradminPage() {
                       <th>E-mail</th>
                       <th>User Department</th>
                       <th>User Designation</th>
-                      <th style={{ width: 80 }} className="pe-4 text-end">Actions</th>
+                      <th className="text-center">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -996,34 +996,20 @@ function UseradminPage() {
                           <td>{row.email || "-"}</td>
                           <td>{row.departmentName || "-"}</td>
                           <td>{row.team || "-"}</td>
-                          <td className="pe-4 text-end">
-                            <div className="dropdown">
-                              <button className="btn btn-light btn-sm btn-icon" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i className="ti ti-dots-vertical" />
+                          <td className="text-center">
+                            <div className="d-flex align-items-center justify-content-center gap-2">
+                              <button className="btn btn-light btn-sm btn-icon text-primary" onClick={() => openEdit(row)} title="Edit Details">
+                                <i className="ti ti-edit" />
                               </button>
-                              <ul className="dropdown-menu dropdown-menu-end shadow border-0">
-                                <li>
-                                  <button className="dropdown-item" onClick={() => openEdit(row)}>
-                                    Edit Details
-                                  </button>
-                                </li>
-                                <li>
-                                  <button className="dropdown-item" onClick={() => { loadUserDetails(row); setActiveTab("sessions"); }}>
-                                    View Sessions
-                                  </button>
-                                </li>
-                                <li>
-                                  <button className="dropdown-item" onClick={() => handleToggleActive(row)} disabled={saving}>
-                                    {row.active ? "Deactivate" : "Activate"}
-                                  </button>
-                                </li>
-                                <li><hr className="dropdown-divider" /></li>
-                                <li>
-                                  <button className="dropdown-item text-danger" onClick={() => handleDelete(row)} disabled={saving}>
-                                    Delete User
-                                  </button>
-                                </li>
-                              </ul>
+                              <button className="btn btn-light btn-sm btn-icon text-info" onClick={() => { loadUserDetails(row); setActiveTab("sessions"); }} title="View Sessions">
+                                <i className="ti ti-eye" />
+                              </button>
+                              <button className={`btn btn-light btn-sm btn-icon ${row.active ? "text-warning" : "text-success"}`} onClick={() => handleToggleActive(row)} disabled={saving} title={row.active ? "Deactivate" : "Activate"}>
+                                <i className="ti ti-power" />
+                              </button>
+                              <button className="btn btn-light btn-sm btn-icon text-danger" onClick={() => handleDelete(row)} disabled={saving} title="Delete User">
+                                <i className="ti ti-trash" />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1095,7 +1081,7 @@ function UseradminPage() {
           {activeTab === "pending" && (
             <div className="tab-pane fade show active">
               <div className="table-responsive">
-                <table className="table table-hover align-middle mb-0">
+                <table className="table table-hover align-middle mb-0 text-nowrap">
                   <thead className="table-light">
                     <tr>
                       <th style={{ width: 40 }} className="ps-4">
@@ -1111,7 +1097,7 @@ function UseradminPage() {
                       <th>E-mail</th>
                       <th>Registered</th>
                       <th>Assign Security Role</th>
-                      <th style={{ width: 80 }} className="pe-4 text-end">Actions</th>
+                      <th className="text-center">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1147,29 +1133,17 @@ function UseradminPage() {
                               ))}
                             </select>
                           </td>
-                          <td className="pe-4 text-end">
-                            <div className="dropdown">
-                              <button className="btn btn-light btn-sm btn-icon" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i className="ti ti-dots-vertical" />
+                          <td className="text-center">
+                            <div className="d-flex align-items-center justify-content-center gap-2">
+                              <button className="btn btn-light btn-sm btn-icon text-primary" onClick={() => openEdit(row)} title="Edit Details">
+                                <i className="ti ti-edit" />
                               </button>
-                              <ul className="dropdown-menu dropdown-menu-end shadow border-0">
-                                <li>
-                                  <button className="dropdown-item" onClick={() => openEdit(row)}>
-                                    Edit Details
-                                  </button>
-                                </li>
-                                <li>
-                                  <button className="dropdown-item text-success" onClick={() => handleToggleActive(row)} disabled={saving}>
-                                    Activate Account
-                                  </button>
-                                </li>
-                                <li><hr className="dropdown-divider" /></li>
-                                <li>
-                                  <button className="dropdown-item text-danger" onClick={() => handleDelete(row)} disabled={saving}>
-                                    Delete User
-                                  </button>
-                                </li>
-                              </ul>
+                              <button className="btn btn-light btn-sm btn-icon text-success" onClick={() => handleToggleActive(row)} disabled={saving} title="Activate Account">
+                                <i className="ti ti-check" />
+                              </button>
+                              <button className="btn btn-light btn-sm btn-icon text-danger" onClick={() => handleDelete(row)} disabled={saving} title="Delete User">
+                                <i className="ti ti-trash" />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1249,7 +1223,7 @@ function UseradminPage() {
                     <button type="button" className="btn btn-light btn-sm" onClick={() => setSelectedUser(null)}>Clear View</button>
                   </div>
                   <div className="table-responsive card border shadow-none mb-3" style={{ borderRadius: "10px" }}>
-                    <table className="table mb-0 table-striped">
+                    <table className="table mb-0 table-striped text-nowrap">
                       <thead className="table-light">
                         <tr>
                           <th className="ps-4" style={{ width: "50px" }}></th>
@@ -1302,7 +1276,7 @@ function UseradminPage() {
                 <div className="text-muted p-2">Select a user target from the Primary User Table above to fetch audit logs.</div>
               ) : (
                 <div className="table-responsive card border shadow-none" style={{ borderRadius: "10px" }}>
-                  <table className="table mb-0 table-striped">
+                  <table className="table mb-0 table-striped text-nowrap">
                     <thead className="table-light">
                       <tr>
                         <th className="ps-4">Logged Security Event</th>

@@ -1258,11 +1258,11 @@ export default function ProductFieldConfigPage() {
                         <td>
                           <div style={{ display: "flex", gap: 4 }}>
                             <button
-                              className="btn btn-sm"
-                              style={{ background: "#6f65d6", color: "#fff", width: 30, height: 30, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 4 }}
+                              className="btn btn-sm d-inline-flex align-items-center justify-content-center gap-1"
+                              style={{ background: "#6f65d6", color: "#fff",  height: 30, padding: "0 10px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 4 }}
                               onClick={() => openEditField(field)} title="Edit"
                             >
-                              <i className="ti ti-pencil" style={{ fontSize: 13 }} />
+                              <i className="ti ti-pencil" style={{ fontSize: 13 }} /><span>Edit</span>
                             </button>
                             <button
                               className="btn btn-sm"
@@ -2513,3 +2513,4 @@ export default function ProductFieldConfigPage() {
     </div>
   );
 }
+

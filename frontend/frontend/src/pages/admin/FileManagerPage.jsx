@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { useToast } from "../../components/system/ToastProvider";
 import { getFiles, createFileRecord, deleteFileRecord, uploadFileRecord } from "../../api/fileManagerApi";
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8082';
+const API_BASE = import.meta.env.VITE_API_URL || 'https://erp.svlpackaging.com';
 
 export default function FileManagerPage() {
   const { showSuccess, showError } = useToast();
@@ -149,14 +149,21 @@ export default function FileManagerPage() {
           </div>
 
           <div className="d-flex align-items-center gap-2">
-            <div className="input-group">
-              <span className="input-group-text bg-white border-end-0">
-                <i className="ti ti-search text-muted"></i>
-              </span>
+            <div className="position-relative" style={{ minWidth: 240 }}>
+              <i
+                className="ti ti-search position-absolute text-muted"
+                style={{
+                  left: 14,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  fontSize: "1.1rem",
+                  pointerEvents: "none",
+                }}
+              />
               <input
                 type="text"
-                className="form-control border-start-0 ps-0 animate-focus"
-                style={{ borderRadius: "0 8px 8px 0", height: 42, maxWidth: 220 }}
+                className="form-control animate-focus"
+                style={{ paddingLeft: 40, borderRadius: 10, height: 42 }}
                 placeholder="Search files..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}

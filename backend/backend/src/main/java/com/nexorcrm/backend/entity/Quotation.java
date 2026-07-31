@@ -85,6 +85,9 @@ public class Quotation {
     @Column(name = "grand_total", precision = 12, scale = 2, nullable = false)
     private BigDecimal grandTotal = BigDecimal.ZERO;
 
+    @Column(name = "paid_amount", precision = 12, scale = 2)
+    private BigDecimal paidAmount = BigDecimal.ZERO;
+
     @Column(name = "notes", columnDefinition = "text")
     private String notes;
 
@@ -201,6 +204,8 @@ public class Quotation {
     public void setGstRowsJson(String gstRowsJson) { this.gstRowsJson = gstRowsJson; }
     public BigDecimal getGrandTotal() { return grandTotal; }
     public void setGrandTotal(BigDecimal grandTotal) { this.grandTotal = grandTotal; }
+    public BigDecimal getPaidAmount() { return paidAmount; }
+    public void setPaidAmount(BigDecimal paidAmount) { this.paidAmount = paidAmount; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
     public LocalDate getValidityDate() { return validityDate; }

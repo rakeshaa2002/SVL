@@ -4,6 +4,7 @@ import PageLoader from "../../components/common/PageLoader";
 import { PAGE_ACCESS_OPTIONS, getEquivalentPageKeys, hasEquivalentPageKey } from "../../constants/pageAccess";
 import { extractApiErrorMessage } from "../../utils/errorMessage";
 import { useToast } from "../../components/system/ToastProvider";
+import { useAuth } from "../../context/AuthContext";
 import {
   getDepartmentPermissions,
   getDesignationPermissions,
@@ -125,9 +126,20 @@ function selectFirstDesignation(tree = {}, branchId = "") {
 
 export default function PageAccessMatrixPage() {
   const { showSuccess, showError } = useToast();
+  const { user } = useAuth();
+  const currentUserRole = String(user?.role || "").toUpperCase();
+  // Only an actual Super Admin can see/manage the Super Admin scope — an Admin editing or even
+  // viewing it would be an unintended privilege boundary (Super Admin already bypasses
+  // page-access checks everywhere else, so the backend enforces the same restriction).
+  const visibleRoleTabs = useMemo(
+    () => ROLE_TABS.filter((tab) => tab.key !== "SUPER_ADMIN" || currentUserRole === "SUPER_ADMIN"),
+    [currentUserRole],
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState("SUPER_ADMIN");
+  const [activeTab, setActiveTab] = useState(() =>
+    currentUserRole === "SUPER_ADMIN" ? "SUPER_ADMIN" : "ADMIN",
+  );
   const [globalInitials, setGlobalInitials] = useState({ SUPER_ADMIN: [], ADMIN: [] });
   const [globalDrafts, setGlobalDrafts] = useState({ SUPER_ADMIN: [], ADMIN: [] });
   const [departmentRows, setDepartmentRows] = useState([]);
@@ -157,7 +169,14 @@ export default function PageAccessMatrixPage() {
   const allowedKeys = useMemo(() => {
     const keys = new Set();
     flatPageOptions.forEach((row) => {
-      getEquivalentPageKeys(row.key).forEach((key) => keys.add(key));
+      getEquivalentPageKeys(row.key).forEach((key) => {
+        keys.add(key);
+        keys.add(`${key}:view`);
+        keys.add(`${key}:create`);
+        keys.add(`${key}:edit`);
+        keys.add(`${key}:delete`);
+        keys.add(`${key}:export`);
+      });
     });
     return keys;
   }, [flatPageOptions]);
@@ -423,46 +442,95 @@ export default function PageAccessMatrixPage() {
     }));
   };
 
-  const handleToggleKey = (pageKey) => {
+  const PAGE_ACTIONS = activeTab === "DESIGNATION"
+    ? ["view", "create", "edit", "delete", "export"]
+    : ["view", "create", "edit", "delete"];
+
+  const handleToggleActionKey = (pageKey, action) => {
     const normalized = normalize(pageKey);
-    if (!allowedKeys.has(normalized)) return;
-    const current = new Set(currentKeys.map((key) => normalize(key)));
-    const equivalents = getEquivalentPageKeys(normalized);
-    const isSelected = equivalents.some((equivalent) => current.has(equivalent));
-    if (isSelected) {
-      equivalents.forEach((equivalent) => current.delete(equivalent));
+    const actionKey = `${normalized}:${action}`;
+    if (!allowedKeys.has(actionKey)) return;
+    const current = new Set(currentKeys.map((k) => normalize(k)));
+
+    const currentlyChecked = isActionChecked(pageKey, action);
+
+    if (currentlyChecked) {
+      // Remove the specific action key
+      current.delete(actionKey);
+      // If a legacy bare key is granting all-access, we must expand it first:
+      // remove the bare key and add all OTHER action keys explicitly.
+      const equivalents = getEquivalentPageKeys(normalized);
+      const hasBareKey = equivalents.some((k) => current.has(k) && !k.includes(":"));
+      if (hasBareKey) {
+        equivalents.forEach((k) => { if (!k.includes(":")) current.delete(k); });
+        PAGE_ACTIONS.forEach((act) => {
+          if (act !== action) {
+            const otherKey = `${normalized}:${act}`;
+            if (allowedKeys.has(otherKey)) current.add(otherKey);
+          }
+        });
+      }
     } else {
-      equivalents.forEach((equivalent) => current.add(equivalent));
+      current.add(actionKey);
     }
+
+    setDraftKeysForActiveScope(Array.from(current));
+  };
+
+  const handleEnableRow = (pageKey) => {
+    const normalized = normalize(pageKey);
+    const current = new Set(currentKeys.map((k) => normalize(k)));
+    PAGE_ACTIONS.forEach((action) => {
+      const actionKey = `${normalized}:${action}`;
+      if (allowedKeys.has(actionKey)) current.add(actionKey);
+    });
     setDraftKeysForActiveScope(Array.from(current));
   };
 
   const handleClearRow = (pageKey) => {
     const normalized = normalize(pageKey);
-    if (!allowedKeys.has(normalized)) return;
-    const equivalents = new Set(getEquivalentPageKeys(normalized));
-    const withoutKey = currentKeys.filter((key) => !equivalents.has(normalize(key)));
+    const toRemove = new Set(
+      PAGE_ACTIONS.map((action) => `${normalized}:${action}`)
+    );
+    // also remove bare key for backward compat
+    getEquivalentPageKeys(normalized).forEach((k) => toRemove.add(k));
+    const withoutKey = currentKeys.filter((k) => !toRemove.has(normalize(k)));
     setDraftKeysForActiveScope(withoutKey);
   };
 
+  const isActionChecked = (pageKey, action) => {
+    const normalized = normalize(pageKey);
+    const actionKey = `${normalized}:${action}`;
+    const keySet = new Set(currentKeys.map((k) => normalize(k)));
+    // Check specific action key, or legacy bare key (all-access)
+    return keySet.has(actionKey) || getEquivalentPageKeys(normalized).some((k) => keySet.has(k) && !k.includes(":"));
+  };
+
+  const isRowAllEnabled = (pageKey) => PAGE_ACTIONS.every((action) => isActionChecked(pageKey, action));
+  const isRowAnyEnabled = (pageKey) => PAGE_ACTIONS.some((action) => isActionChecked(pageKey, action));
+
   const handleEnableSection = (items = []) => {
-    const current = new Set(currentKeys.map((key) => normalize(key)));
+    const current = new Set(currentKeys.map((k) => normalize(k)));
     items.forEach((item) => {
       const normalized = normalize(item?.key);
-      if (!normalized || !allowedKeys.has(normalized)) return;
-      getEquivalentPageKeys(normalized).forEach((key) => current.add(key));
+      if (!normalized) return;
+      PAGE_ACTIONS.forEach((action) => {
+        const actionKey = `${normalized}:${action}`;
+        if (allowedKeys.has(actionKey)) current.add(actionKey);
+      });
     });
     setDraftKeysForActiveScope(Array.from(current));
   };
 
   const handleClearSection = (items = []) => {
-    const keysToRemove = new Set();
+    const toRemove = new Set();
     items.forEach((item) => {
       const normalized = normalize(item?.key);
-      if (!normalized || !allowedKeys.has(normalized)) return;
-      getEquivalentPageKeys(normalized).forEach((key) => keysToRemove.add(key));
+      if (!normalized) return;
+      PAGE_ACTIONS.forEach((action) => toRemove.add(`${normalized}:${action}`));
+      getEquivalentPageKeys(normalized).forEach((k) => toRemove.add(k));
     });
-    const withoutKeys = currentKeys.filter((key) => !keysToRemove.has(normalize(key)));
+    const withoutKeys = currentKeys.filter((k) => !toRemove.has(normalize(k)));
     setDraftKeysForActiveScope(withoutKeys);
   };
 
@@ -744,7 +812,7 @@ export default function PageAccessMatrixPage() {
           </div>
 
           <div className="nav nav-pills flex-wrap gap-2 mb-3">
-            {ROLE_TABS.map((tab) => (
+            {visibleRoleTabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
@@ -810,12 +878,16 @@ export default function PageAccessMatrixPage() {
                         <th className="text-center py-2" style={{ width: "110px" }}>Create</th>
                         <th className="text-center py-2" style={{ width: "110px" }}>Edit</th>
                         <th className="text-center py-2" style={{ width: "110px" }}>Delete</th>
+                        {activeTab === "DESIGNATION" && (
+                          <th className="text-center py-2" style={{ width: "110px" }}>Export</th>
+                        )}
                         <th className="text-center py-2" style={{ width: "120px" }}>All</th>
                       </tr>
                     </thead>
                     <tbody>
                       {items.map((item, index) => {
-                        const checked = hasEquivalentPageKey(currentKeys, item.key);
+                        const anyEnabled = isRowAnyEnabled(item.key);
+                        const allEnabled = isRowAllEnabled(item.key);
                         return (
                           <tr key={item.key} className={index === items.length - 1 ? "border-bottom" : ""}>
                             <td className="py-3">
@@ -824,21 +896,24 @@ export default function PageAccessMatrixPage() {
                                 <div className="text-muted small">{item.key}</div>
                               </div>
                             </td>
-                            {["View", "Create", "Edit", "Delete"].map((label) => (
-                              <td key={`${item.key}-${label}`} className="text-center py-3">
-                                <label className="d-inline-flex align-items-center justify-content-center">
+                            {(activeTab === "DESIGNATION"
+                              ? ["view", "create", "edit", "delete", "export"]
+                              : ["view", "create", "edit", "delete"]
+                            ).map((action) => (
+                              <td key={`${item.key}-${action}`} className="text-center py-3">
+                                <label className="d-inline-flex align-items-center justify-content-center" style={{ cursor: "pointer" }}>
                                   <input
                                     className="form-check-input m-0"
                                     type="checkbox"
-                                    checked={checked}
-                                    aria-label={`${label} ${item.label}`}
-                                    onChange={() => handleToggleKey(item.key)}
+                                    checked={isActionChecked(item.key, action)}
+                                    aria-label={`${action} ${item.label}`}
+                                    onChange={() => handleToggleActionKey(item.key, action)}
                                   />
                                 </label>
                               </td>
                             ))}
                             <td className="text-center py-3">
-                              {checked ? (
+                              {anyEnabled ? (
                                 <button
                                   type="button"
                                   className="btn btn-success btn-sm px-3"
@@ -850,7 +925,7 @@ export default function PageAccessMatrixPage() {
                                 <button
                                   type="button"
                                   className="btn btn-outline-secondary btn-sm px-3"
-                                  onClick={() => handleToggleKey(item.key)}
+                                  onClick={() => handleEnableRow(item.key)}
                                 >
                                   Enable
                                 </button>

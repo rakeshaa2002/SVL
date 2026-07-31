@@ -8,6 +8,7 @@ import { getBranches } from "../../api/branchesApi";
 import { useAuth } from "../../context/AuthContext";
 import { LEAD_FLOW_STATUSES, DEAL_FLOW_STATUSES } from "../../constants/leadFlowStatuses";
 import FlowTabComponent from "../../components/admin/FlowTabComponent";
+import FlowListTab from "../../components/admin/FlowListTab";
 
 function normalize(value) {
   return String(value || "").trim().toLowerCase();
@@ -30,6 +31,7 @@ export default function FlowPage() {
   const [groups, setGroups] = useState([]);
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState("");
+  const [activeTab, setActiveTab] = useState("config");
   const [leadStatuses, setLeadStatuses] = useState(LEAD_FLOW_STATUSES);
   const leadAvailableStatuses = useMemo(
     () => Array.from(new Set([...LEAD_FLOW_STATUSES, ...DEAL_FLOW_STATUSES])),
@@ -136,46 +138,82 @@ export default function FlowPage() {
       />
       <div className="card">
         <div className="card-body">
-          {canEdit && (
-            <div className="row g-3 mb-4">
-              <div className="col-md-6">
-                <label className="form-label">Branch</label>
-                <select
-                  className="form-select"
-                  value={selectedBranchId}
-                  onChange={(e) => {
-                    setSelectedBranchId(e.target.value);
-                  }}
-                  disabled={!branches.length}
-                >
-                  <option value="">Select Branch</option>
-                  {branches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+          <ul className="nav nav-tabs mb-4">
+            <li className="nav-item">
+              <button
+                type="button"
+                className={`nav-link ${activeTab === "config" ? "active" : ""}`}
+                onClick={() => setActiveTab("config")}
+              >
+                Leads Flow
+              </button>
+            </li>
+            <li className="nav-item">
+              <button
+                type="button"
+                className={`nav-link ${activeTab === "list" ? "active" : ""}`}
+                onClick={() => setActiveTab("list")}
+              >
+                Flow List
+              </button>
+            </li>
+          </ul>
+
+          {activeTab === "list" && (
+            <FlowListTab
+              onSelectFlow={(row) => {
+                if (row?.branchId != null) {
+                  setSelectedBranchId(String(row.branchId));
+                }
+                setActiveTab("config");
+              }}
+            />
           )}
 
-          <FlowTabComponent
-            key={scopeKey}
-            label="Leads Flow"
-            defaultStatuses={leadStatuses}
-            getFn={() => getLeadFlow(currentScope)}
-            updateFn={(payload) => updateLeadFlow(payload, currentScope)}
-            canEdit={canEdit}
-            groups={groups}
-            allAvailableStatuses={leadAvailableStatuses}
-            selectedStatuses={leadStatuses}
-            hiddenFromTableStatuses={[]}
-            hiddenFromSelectedStatuses={[]}
-            hiddenFromAddStatuses={[]}
-            readOnlyGroupStatuses={[]}
-            onStatusAdd={(status) => setLeadStatuses((prev) => [...prev, status])}
-            onStatusRemove={(status) => setLeadStatuses((prev) => prev.filter((s) => s !== status))}
-          />
+          {activeTab === "config" && (
+            <>
+              {canEdit && (
+                <div className="row g-3 mb-4">
+                  <div className="col-md-6">
+                    <label className="form-label">Branch</label>
+                    <select
+                      className="form-select"
+                      value={selectedBranchId}
+                      onChange={(e) => {
+                        setSelectedBranchId(e.target.value);
+                      }}
+                      disabled={!branches.length}
+                    >
+                      <option value="">Select Branch</option>
+                      {branches.map((branch) => (
+                        <option key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <FlowTabComponent
+                key={scopeKey}
+                label="Leads Flow"
+                defaultStatuses={leadStatuses}
+                getFn={() => getLeadFlow(currentScope)}
+                updateFn={(payload) => updateLeadFlow(payload, currentScope)}
+                canEdit={canEdit}
+                groups={groups}
+                allAvailableStatuses={leadAvailableStatuses}
+                selectedStatuses={leadStatuses}
+                hiddenFromTableStatuses={[]}
+                hiddenFromSelectedStatuses={[]}
+                hiddenFromAddStatuses={[]}
+                readOnlyGroupStatuses={[]}
+                onStatusAdd={(status) => setLeadStatuses((prev) => [...prev, status])}
+                onStatusRemove={(status) => setLeadStatuses((prev) => prev.filter((s) => s !== status))}
+              />
+            </>
+          )}
         </div>
       </div>
     </div>

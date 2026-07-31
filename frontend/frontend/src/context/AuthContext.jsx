@@ -124,7 +124,19 @@ export function AuthProvider({ children }) {
     }
     return null;
   });
-  const [loading, setLoading] = useState(true);
+  // Start unblocked when a valid unexpired token is already in storage: effects only
+  // run after the first paint, so defaulting to true flashes PageLoader on every
+  // refresh even though the session needs no network call to restore.
+  const [loading, setLoading] = useState(() => {
+    const token = getAccessToken();
+    if (!token) return true;
+    try {
+      const payload = parseTokenPayload(token);
+      return payload?.exp ? payload.exp * 1000 <= Date.now() : true;
+    } catch {
+      return true;
+    }
+  });
 
   const hydrateUserProfile = async () => {
     const response = await api.get("/api/auth/me");
@@ -155,7 +167,9 @@ export function AuthProvider({ children }) {
         setAccessTokenState(null);
         clearTokens();
         if (window.location.pathname !== "/login") {
-          window.location.assign("/login");
+          // Flag the reason so the login page can explain the bounce instead of the
+          // user silently landing back on login with no idea why.
+          window.location.assign("/login?reason=session-expired");
         }
       },
       handleTokenRefreshed: async (data) => {
@@ -283,9 +297,20 @@ export function AuthProvider({ children }) {
   const isAuthenticated = Boolean(user && accessToken);
 
   // Auto logout configuration: dynamic timeout and warning before logout seconds configured from sessionSettings claims
+  // `??` only substitutes null/undefined, so a session setting of 0 (or a string, or
+  // a negative) previously flowed straight through and produced a 0ms idle timeout,
+  // logging the user out immediately and repeatedly.
+  const sessionTimeoutMinutes = Number(user?.sessionTimeout);
+  const sessionWarningSeconds = Number(user?.sessionWarning);
   const { showWarning, countdown, resetTimer } = useIdleTimer({
-    timeoutMs: (user?.sessionTimeout ?? 15) * 60 * 1000,
-    warningMs: (user?.sessionWarning ?? 120) * 1000,
+    timeoutMs:
+      (Number.isFinite(sessionTimeoutMinutes) && sessionTimeoutMinutes > 0
+        ? sessionTimeoutMinutes
+        : 15) * 60 * 1000,
+    warningMs:
+      (Number.isFinite(sessionWarningSeconds) && sessionWarningSeconds > 0
+        ? sessionWarningSeconds
+        : 120) * 1000,
     onTimeout: logout,
     enabled: isAuthenticated && !isPublicUnauthenticatedRoute(window.location.pathname),
   });

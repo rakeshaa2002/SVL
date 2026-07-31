@@ -62,7 +62,7 @@ public class QuotationService {
     private final PasswordEncoder passwordEncoder;
     private final CustomerRepository customerRepository;
 
-    @Value("${app.frontend.url:http://localhost:5173}")
+    @Value("${app.frontend.url:https://erp.svlpackaging.com}")
     private String frontendUrl;
 
     public QuotationService(
@@ -155,10 +155,7 @@ public class QuotationService {
 
     @Transactional(readOnly = true)
     public List<QuotationResponse> getQuotationsByLead(Long leadId) {
-        return quotationRepository.findByLeadIdOrderByCreatedAtDesc(leadId)
-                .stream()
-                .map(this::toResponse)
-                .collect(Collectors.toList());
+        return toResponseList(quotationRepository.findByLeadIdOrderByCreatedAtDesc(leadId));
     }
 
     @Transactional(readOnly = true)
@@ -169,11 +166,14 @@ public class QuotationService {
     }
 
     private QuotationResponse toResponse(Quotation q) {
+        return toResponse(q, resolveLeadSnapshot(q.getLeadId()));
+    }
+
+    private QuotationResponse toResponse(Quotation q, Lead leadSnapshot) {
         QuotationResponse r = new QuotationResponse();
         r.setId(q.getId());
         r.setLeadId(q.getLeadId());
         r.setQuotationNumber(q.getQuotationNumber());
-        Lead leadSnapshot = resolveLeadSnapshot(q.getLeadId());
         r.setClientName(leadSnapshot != null && leadSnapshot.getName() != null && !leadSnapshot.getName().isBlank() ? leadSnapshot.getName() : q.getClientName());
         r.setClientMobile(leadSnapshot != null && leadSnapshot.getMobile() != null && !leadSnapshot.getMobile().isBlank() ? leadSnapshot.getMobile() : q.getClientMobile());
         r.setClientEmail(leadSnapshot != null && leadSnapshot.getEmail() != null && !leadSnapshot.getEmail().isBlank() ? leadSnapshot.getEmail() : q.getClientEmail());
@@ -197,11 +197,19 @@ public class QuotationService {
         r.setDesignFeeDiscountPct(q.getDesignFeeDiscountPercent());
         r.setDesignFeeGstPct(q.getDesignFeeGstPercent());
         r.setGrandTotal(q.getGrandTotal());
+        r.setPaidAmount(q.getPaidAmount());
         r.setNotes(q.getNotes());
         r.setValidityDate(q.getValidityDate());
         r.setStatus(q.getStatus());
         if (leadSnapshot != null) {
             r.setLeadStatus(leadSnapshot.getStatus());
+            String ownerName = leadSnapshot.getOwner();
+            if ((ownerName == null || ownerName.isBlank()) && leadSnapshot.getOwnerUserId() != null) {
+                ownerName = userRepository.findById(leadSnapshot.getOwnerUserId())
+                        .map(u -> u.getUsername())
+                        .orElse(null);
+            }
+            r.setLeadOwnerName(ownerName);
         }
         if (q.getLeadId() != null) {
             r.setCustomerExists(customerRepository.findBySourceLeadId(q.getLeadId()).isPresent());
@@ -275,17 +283,26 @@ public class QuotationService {
                         .collect(Collectors.toList());
             }
         }
-        return quotations
-                .stream()
-                .map(this::toResponse)
-                .collect(Collectors.toList());
+        return toResponseList(quotations);
     }
 
     @Transactional(readOnly = true)
     public List<QuotationResponse> getAllQuotations() {
-        return quotationRepository.findAllByOrderByCreatedAtDesc()
+        return toResponseList(quotationRepository.findAllByOrderByCreatedAtDesc());
+    }
+
+    private List<QuotationResponse> toResponseList(List<Quotation> quotations) {
+        if (quotations == null || quotations.isEmpty()) return new java.util.ArrayList<>();
+        List<Long> leadIds = quotations.stream()
+                .map(Quotation::getLeadId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        java.util.Map<Long, Lead> leadsMap = leadRepository.findAllById(leadIds)
                 .stream()
-                .map(this::toResponse)
+                .collect(Collectors.toMap(Lead::getId, java.util.function.Function.identity()));
+        return quotations.stream()
+                .map(q -> toResponse(q, q.getLeadId() != null ? leadsMap.get(q.getLeadId()) : null))
                 .collect(Collectors.toList());
     }
 
@@ -788,6 +805,11 @@ public class QuotationService {
                     
                     // Auto-provision Customer Portal Account (Inactive until converted)
                     Optional<User> existingUser = userRepository.findByEmailIgnoreCaseAndIsDeletedFalse(clientEmail);
+                    // Only a customer account we just set (or a still-pending customer account we
+                    // provisioned earlier) actually has the Customer@123 password below - if this
+                    // email already belongs to a staff/vendor/other account, that account has its
+                    // own real password and the email must not claim otherwise.
+                    boolean canShareCustomerPortalCredentials;
                     if (!existingUser.isPresent()) {
                         User user = new User();
                         user.setUsername(clientEmail);
@@ -798,6 +820,10 @@ public class QuotationService {
                         user.setActive(false);
                         user.setPasswordHash(passwordEncoder.encode("Customer@123"));
                         userRepository.save(user);
+                        canShareCustomerPortalCredentials = true;
+                    } else {
+                        User existing = existingUser.get();
+                        canShareCustomerPortalCredentials = existing.getRole() == Role.CUSTOMER && !existing.isActive();
                     }
 
                     String subject = "Quotation " + (q.getQuotationNumber() != null ? q.getQuotationNumber() : "") + " - SVL Packaging & Printing";
@@ -878,15 +904,17 @@ public class QuotationService {
                         mailBody = fallback.toString();
                     }
 
-                    String portalLink = (frontendUrl != null ? frontendUrl : "http://localhost:5173") + "/login";
-                    String loginCredentialsSection = "\n\n" +
-                            "--------------------------------------------------\n" +
-                            "CUSTOMER PORTAL LOGIN DETAILS (Inactive until converted to customer):\n" +
-                            "Link: " + portalLink + "\n" +
-                            "Username: " + clientEmail + "\n" +
-                            "Password: " + "Customer@123" + "\n" +
-                            "--------------------------------------------------\n";
-                    mailBody = mailBody + loginCredentialsSection;
+                    if (canShareCustomerPortalCredentials) {
+                        String portalLink = (frontendUrl != null ? frontendUrl : "https://erp.svlpackaging.com") + "/login";
+                        String loginCredentialsSection = "\n\n" +
+                                "--------------------------------------------------\n" +
+                                "CUSTOMER PORTAL LOGIN DETAILS (Inactive until converted to customer):\n" +
+                                "Link: " + portalLink + "\n" +
+                                "Username: " + clientEmail + "\n" +
+                                "Password: " + "Customer@123" + "\n" +
+                                "--------------------------------------------------\n";
+                        mailBody = mailBody + loginCredentialsSection;
+                    }
                     
                     if (file != null && !file.isEmpty()) {
                         try {
@@ -915,7 +943,10 @@ public class QuotationService {
         Quotation q = quotationRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Quotation not found: " + id));
         q.setStatus("NEGOTIATING");
-        if (req != null && req.getNotes() != null) q.setApprovalNotes(req.getNotes());
+        if (req != null) {
+            if (req.getNotes() != null) q.setApprovalNotes(req.getNotes());
+            if (req.getPaidAmount() != null) q.setPaidAmount(req.getPaidAmount());
+        }
         return toResponse(quotationRepository.save(q));
     }
 
@@ -923,7 +954,10 @@ public class QuotationService {
         Quotation q = quotationRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Quotation not found: " + id));
         q.setStatus("QUOTATION_REJECTED");
-        if (req != null && req.getNotes() != null) q.setApprovalNotes(req.getNotes());
+        if (req != null) {
+            if (req.getNotes() != null) q.setApprovalNotes(req.getNotes());
+            if (req.getPaidAmount() != null) q.setPaidAmount(req.getPaidAmount());
+        }
         return toResponse(quotationRepository.save(q));
     }
 
@@ -931,7 +965,10 @@ public class QuotationService {
         Quotation q = quotationRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Quotation not found: " + id));
         q.setStatus("QUOTATION_ACCEPTED");
-        if (req != null && req.getNotes() != null) q.setApprovalNotes(req.getNotes());
+        if (req != null) {
+            if (req.getNotes() != null) q.setApprovalNotes(req.getNotes());
+            if (req.getPaidAmount() != null) q.setPaidAmount(req.getPaidAmount());
+        }
 
         if (q.getLeadId() != null) {
             leadRepository.findById(q.getLeadId()).ifPresent(lead -> {

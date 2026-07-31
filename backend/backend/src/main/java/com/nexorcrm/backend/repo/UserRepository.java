@@ -314,16 +314,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                     WHERE u.role IN :roles
                       AND u.activationStatus IN :activationStatuses
                       AND u.isDeleted = false
-                    ORDER BY CASE u.role
-                        WHEN com.nexorcrm.backend.entity.Role.SUPER_ADMIN THEN 1
-                        WHEN com.nexorcrm.backend.entity.Role.ADMIN THEN 2
-                        WHEN com.nexorcrm.backend.entity.Role.MANAGER THEN 3
-                        WHEN com.nexorcrm.backend.entity.Role.TEAM_LEAD THEN 4
-                        WHEN com.nexorcrm.backend.entity.Role.EMPLOYEE THEN 5
-                        ELSE 99
-                    END,
-                    lower(u.username) ASC,
-                    u.id ASC
+                    ORDER BY u.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(u) FROM User u
@@ -345,16 +336,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                       AND u.activationStatus IN :activationStatuses
                       AND u.isDeleted = false
                       AND (u.role = com.nexorcrm.backend.entity.Role.CUSTOMER OR lower(coalesce(u.institutionName, '')) = lower(:institutionName))
-                    ORDER BY CASE u.role
-                        WHEN com.nexorcrm.backend.entity.Role.SUPER_ADMIN THEN 1
-                        WHEN com.nexorcrm.backend.entity.Role.ADMIN THEN 2
-                        WHEN com.nexorcrm.backend.entity.Role.MANAGER THEN 3
-                        WHEN com.nexorcrm.backend.entity.Role.TEAM_LEAD THEN 4
-                        WHEN com.nexorcrm.backend.entity.Role.EMPLOYEE THEN 5
-                        ELSE 99
-                    END,
-                    lower(u.username) ASC,
-                    u.id ASC
+                    ORDER BY u.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(u) FROM User u
@@ -378,16 +360,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                       AND u.activationStatus IN :activationStatuses
                       AND u.isDeleted = false
                       AND (u.role = com.nexorcrm.backend.entity.Role.CUSTOMER OR (lower(coalesce(u.institutionName, '')) = lower(:institutionName) AND lower(coalesce(u.departmentName, '')) = lower(:departmentName)))
-                    ORDER BY CASE u.role
-                        WHEN com.nexorcrm.backend.entity.Role.SUPER_ADMIN THEN 1
-                        WHEN com.nexorcrm.backend.entity.Role.ADMIN THEN 2
-                        WHEN com.nexorcrm.backend.entity.Role.MANAGER THEN 3
-                        WHEN com.nexorcrm.backend.entity.Role.TEAM_LEAD THEN 4
-                        WHEN com.nexorcrm.backend.entity.Role.EMPLOYEE THEN 5
-                        ELSE 99
-                    END,
-                    lower(u.username) ASC,
-                    u.id ASC
+                    ORDER BY u.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(u) FROM User u
@@ -412,16 +385,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                       AND u.activationStatus IN :activationStatuses
                       AND u.isDeleted = false
                       AND (u.role = com.nexorcrm.backend.entity.Role.CUSTOMER OR (lower(coalesce(u.institutionName, '')) = lower(:institutionName) AND lower(coalesce(u.departmentName, '')) = lower(:departmentName) AND lower(coalesce(u.teamName, '')) = lower(:teamName)))
-                    ORDER BY CASE u.role
-                        WHEN com.nexorcrm.backend.entity.Role.SUPER_ADMIN THEN 1
-                        WHEN com.nexorcrm.backend.entity.Role.ADMIN THEN 2
-                        WHEN com.nexorcrm.backend.entity.Role.MANAGER THEN 3
-                        WHEN com.nexorcrm.backend.entity.Role.TEAM_LEAD THEN 4
-                        WHEN com.nexorcrm.backend.entity.Role.EMPLOYEE THEN 5
-                        ELSE 99
-                    END,
-                    lower(u.username) ASC,
-                    u.id ASC
+                    ORDER BY u.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(u) FROM User u

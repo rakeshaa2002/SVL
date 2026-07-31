@@ -20,6 +20,15 @@ import java.util.List;
 @RequestMapping("/api/v1/requirements")
 public class RequirementController {
 
+    @GetMapping("/all-mapped")
+    public ResponseEntity<?> getAllRequirementsMapped() {
+        try {
+            return ResponseEntity.ok(requirementService.getAllRequirementsMapped());
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
     @Autowired
     private RequirementService requirementService;
 
@@ -178,3 +187,4 @@ public class RequirementController {
         public void setMessage(String message) { this.message = message; }
     }
 }
+

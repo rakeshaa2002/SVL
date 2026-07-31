@@ -24,7 +24,7 @@
 
 /* ---- Modal ---- */
 .vom-modal {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.875rem;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
   width: 90%;
@@ -140,7 +140,7 @@
   color: #34393f;
   outline: none;
   font-family: inherit;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   box-sizing: border-box;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
@@ -201,7 +201,7 @@
   font-family: inherit;
   resize: vertical;
   min-height: 80px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   box-sizing: border-box;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
@@ -225,7 +225,7 @@
   color: #34393f;
   outline: none;
   font-family: inherit;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   box-sizing: border-box;
   cursor: pointer;
   transition: border-color 0.18s;
@@ -295,7 +295,7 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  background: #fff5f5;
+  background: var(--bs-card-bg, #ffffff);
   color: #c53030;
   border: 1px solid #fed7d7;
   border-radius: 0.5rem;

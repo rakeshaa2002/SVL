@@ -1,5 +1,101 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+
+const EXPENSE_ROWS = [
+  { name: "Online Course", date: "14 Jan 2024", method: "Cash", amount: 3000 },
+  { name: "Travel", date: "20 Feb 2024", method: "Cheque", amount: 2800 },
+  { name: "Office Supplies", date: "15 Mar 2024", method: "Cash", amount: 3300 },
+  { name: "Welcome Kit", date: "12 Apr 2024", method: "Cheque", amount: 3600 },
+  { name: "Equipment", date: "20 Apr 2024", method: "Cheque", amount: 2000 },
+  { name: "Miscellaneous", date: "06 Jul 2024", method: "Cash", amount: 3400 },
+  { name: "Payroll", date: "02 Sep 2024", method: "Cheque", amount: 4000 },
+  { name: "Cafeteria", date: "15 Nov 2024", method: "Cash", amount: 4500 },
+  { name: "Cleaning Supplies", date: "10 Dec 2024", method: "Cheque", amount: 3800 },
+];
+
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportExpensesExcel() {
+  const headers = ["Expense Name", "Date", "Payment Method", "Amount"];
+  const escapeXml = (unsafe) =>
+    String(unsafe ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const headerHtml = `      <tr>${headers.map((h) => `<th>${escapeXml(h)}</th>`).join("")}</tr>`;
+  const rowsHtml = EXPENSE_ROWS.map(
+    (row) => `      <tr>
+        <td>${escapeXml(row.name)}</td>
+        <td>${escapeXml(row.date)}</td>
+        <td>${escapeXml(row.method)}</td>
+        <td>${row.amount.toFixed(2)}</td>
+      </tr>`
+  ).join("\n");
+
+  const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>Expense Report</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+  downloadTextFile(`expense-report-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+}
+
+function exportExpensesPdf() {
+  const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+  doc.setFontSize(14);
+  doc.text("Expense Report", 40, 40);
+  doc.setFontSize(10);
+  doc.text(`Generated: ${new Date().toLocaleString()}`, 40, 58);
+
+  autoTable(doc, {
+    startY: 70,
+    head: [["Expense Name", "Date", "Payment Method", "Amount"]],
+    body: EXPENSE_ROWS.map((row) => [row.name, row.date, row.method, `$${row.amount.toFixed(2)}`]),
+    theme: "striped",
+    styles: { fontSize: 9, cellPadding: 6 },
+    headStyles: { fillColor: [79, 70, 229] },
+  });
+
+  doc.save(`expense-report-${Date.now()}.pdf`);
+}
 
 const ExpensesReportPage = () => {
   return (
@@ -29,17 +125,29 @@ const ExpensesReportPage = () => {
 								</Link>
 								<ul className="dropdown-menu  dropdown-menu-end p-3">
 									<li>
-										<Link to="#" className="dropdown-item rounded-1"><i className="ti ti-file-type-pdf me-1"></i>Export as PDF</Link>
+										<Link to="#" className="dropdown-item rounded-1" onClick={(e) => { e.preventDefault(); exportExpensesPdf(); }}><i className="ti ti-file-type-pdf me-1"></i>Export as PDF</Link>
 									</li>
 									<li>
-										<Link to="#" className="dropdown-item rounded-1"><i className="ti ti-file-type-xls me-1"></i>Export as Excel </Link>
+										<Link to="#" className="dropdown-item rounded-1" onClick={(e) => { e.preventDefault(); exportExpensesExcel(); }}><i className="ti ti-file-type-xls me-1"></i>Export as Excel </Link>
 									</li>
 								</ul>
 							</div>
 
 						</div>
 						<div className="head-icons ms-2">
-							<Link to="#" className="" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-original-title="Collapse" id="collapse-header">
+							<Link
+								to="#"
+								className=""
+								data-bs-toggle="tooltip"
+								data-bs-placement="top"
+								data-bs-original-title="Collapse"
+								id="collapse-header"
+								onClick={(e) => {
+									e.preventDefault();
+									e.currentTarget.classList.toggle("active");
+									document.body.classList.toggle("header-collapse");
+								}}
+							>
 								<i className="ti ti-chevrons-up"></i>
 							</Link>
 						</div>
@@ -47,7 +155,7 @@ const ExpensesReportPage = () => {
 				</div>
 				{/* /Breadcrumb */}
 
-				<div className="row">
+				<div className="row collapsible-stats-row">
 					{/* Total Exponses */}
 					<div className="col-xl-6 d-flex">
 						<div className="row flex-fill">
@@ -264,141 +372,23 @@ const ExpensesReportPage = () => {
 									</tr>
 								</thead>
 								<tbody>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Online Course</h6>
-										</td>
-										<td>14 Jan 2024</td>
-										<td>Cash</td>
-										<td>
-											$3000
-										</td>
-									</tr>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Travel</h6>
-										</td>
-										<td>20 Feb 2024</td>
-										<td>Cheque</td>
-										<td>
-											$2800
-										</td>
-									</tr>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Office Supplies</h6>
-										</td>
-										<td>15 Mar 2024</td>
-										<td>Cash</td>
-										<td>
-											$3300
-										</td>
-									</tr>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Welcome Kit</h6>
-										</td>
-										<td>12 Apr 2024</td>
-										<td>Cheque</td>
-										<td>
-											$3600
-										</td>
-									</tr>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Equipment</h6>
-										</td>
-										<td>20 Apr 2024</td>
-										<td>Cheque</td>
-										<td>
-											$2000
-										</td>
-									</tr>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Miscellaneous</h6>
-										</td>
-										<td>06 Jul 2024</td>
-										<td>Cash</td>
-										<td>
-											$3400
-										</td>
-									</tr>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Payroll</h6>
-										</td>
-										<td>02 Sep 2024</td>
-										<td>Cheque</td>
-										<td>
-											$4000
-										</td>
-									</tr>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Cafeteria</h6>
-										</td>
-										<td>15 Nov 2024</td>
-										<td>Cash</td>
-										<td>
-											$4500
-										</td>
-									</tr>
-									<tr>
-										<td>
-											<div className="form-check form-check-md">
-												<input className="form-check-input" type="checkbox" />
-											</div>
-										</td>
-										<td>
-											<h6 className="fs-14 fw-medium">Cleaning Supplies</h6>
-										</td>
-										<td>10 Dec 2024</td>
-										<td>Cheque</td>
-										<td>
-											$3800
-										</td>
-									</tr>
+									{EXPENSE_ROWS.map((row) => (
+										<tr key={row.name}>
+											<td>
+												<div className="form-check form-check-md">
+													<input className="form-check-input" type="checkbox" />
+												</div>
+											</td>
+											<td>
+												<h6 className="fs-14 fw-medium">{row.name}</h6>
+											</td>
+											<td>{row.date}</td>
+											<td>{row.method}</td>
+											<td>
+												${row.amount.toFixed(0)}
+											</td>
+										</tr>
+									))}
 								</tbody>
 							</table>
 						</div>

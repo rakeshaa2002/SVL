@@ -176,6 +176,9 @@ public class Lead {
     @Column(name = "production_owner_id")
     private Long productionOwnerId;
 
+    @Column(name = "delivery_owner_id")
+    private Long deliveryOwnerId;
+
     @Column(name = "pre_deal_owner_user_id")
     private Long preDealOwnerUserId;
 
@@ -287,6 +290,10 @@ public class Lead {
     // Display name of the original lead owner — stored for quick display.
     @Column(name = "duplicate_of_lead_name", length = 200)
     private String duplicateOfLeadName;
+
+    // Why this lead was flagged (e.g. "Mobile number matches an existing lead").
+    @Column(name = "duplicate_reason", length = 100)
+    private String duplicateReason;
     // ────────────────────────────────────────────────────────────────────────
 
     @Column(name = "is_deleted", nullable = false)
@@ -413,6 +420,8 @@ public class Lead {
     public void setDesignOwnerId(Long designOwnerId) { this.designOwnerId = designOwnerId; }
     public Long getProductionOwnerId() { return productionOwnerId; }
     public void setProductionOwnerId(Long productionOwnerId) { this.productionOwnerId = productionOwnerId; }
+    public Long getDeliveryOwnerId() { return deliveryOwnerId; }
+    public void setDeliveryOwnerId(Long deliveryOwnerId) { this.deliveryOwnerId = deliveryOwnerId; }
     public Long getPreDealOwnerUserId() { return preDealOwnerUserId; }
     public void setPreDealOwnerUserId(Long preDealOwnerUserId) { this.preDealOwnerUserId = preDealOwnerUserId; }
     public String getRequirementType() { return requirementType; }
@@ -489,6 +498,8 @@ public class Lead {
     public void setDuplicateOfLeadRef(String duplicateOfLeadRef) { this.duplicateOfLeadRef = duplicateOfLeadRef; }
     public String getDuplicateOfLeadName() { return duplicateOfLeadName; }
     public void setDuplicateOfLeadName(String duplicateOfLeadName) { this.duplicateOfLeadName = duplicateOfLeadName; }
+    public String getDuplicateReason() { return duplicateReason; }
+    public void setDuplicateReason(String duplicateReason) { this.duplicateReason = duplicateReason; }
 
     public boolean isDeleted() { return deleted; }
     public void setDeleted(boolean deleted) { this.deleted = deleted; }

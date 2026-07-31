@@ -48,7 +48,19 @@ export default function AttendanceReportPage() {
               </div>
             </div>
             <div className="head-icons ms-2">
-              <a href="javascript:void(0);" className="" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-original-title="Collapse" id="collapse-header">
+              <a
+                href="javascript:void(0);"
+                className=""
+                data-bs-toggle="tooltip"
+                data-bs-placement="top"
+                data-bs-original-title="Collapse"
+                id="collapse-header"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.classList.toggle("active");
+                  document.body.classList.toggle("header-collapse");
+                }}
+              >
                 <i className="ti ti-chevrons-up" />
               </a>
             </div>
@@ -56,7 +68,7 @@ export default function AttendanceReportPage() {
         }
       />
 
-      <div className="row">
+      <div className="row collapsible-stats-row">
         <div className="col-xl-6 d-flex">
           <div className="row flex-fill">
             {data.stats.map((item) => (

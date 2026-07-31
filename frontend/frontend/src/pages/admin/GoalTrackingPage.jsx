@@ -43,6 +43,9 @@ export default function GoalTrackingPage() {
 
   // Search/Filters and Pagination state
   const [search, setSearch] = useState("");
+  const [goalTypeFilter, setGoalTypeFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("Recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -103,6 +106,14 @@ export default function GoalTrackingPage() {
     [goalTypes],
   );
 
+  const availableGoalTypes = useMemo(() => {
+    const set = new Set([
+      ...goalTypeOptions.map((g) => g.name),
+      ...rows.map((r) => r.goalType).filter(Boolean),
+    ]);
+    return ["All", ...Array.from(set).sort()];
+  }, [goalTypeOptions, rows]);
+
   // Filtered and sorted rows
   const filteredRows = useMemo(() => {
     let result = rows;
@@ -114,13 +125,26 @@ export default function GoalTrackingPage() {
         (r.description || "").toLowerCase().includes(q)
       );
     }
+    if (goalTypeFilter !== "All") {
+      result = result.filter((r) => (r.goalType || "") === goalTypeFilter);
+    }
+    if (statusFilter !== "All") {
+      result = result.filter((r) => {
+        const st = String(r.status || "Active").toLowerCase() === "inactive" ? "Inactive" : "Active";
+        return st === statusFilter;
+      });
+    }
     return result;
-  }, [rows, search]);
+  }, [rows, search, goalTypeFilter, statusFilter]);
 
-  const orderedRows = useMemo(
-    () => [...filteredRows].sort((a, b) => String(b.startDate || "").localeCompare(String(a.startDate || ""))),
-    [filteredRows],
-  );
+  const orderedRows = useMemo(() => {
+    return [...filteredRows].sort((a, b) => {
+      if (sortBy === "Oldest") return String(a.startDate || "").localeCompare(String(b.startDate || ""));
+      if (sortBy === "Ascending") return String(a.subject || "").localeCompare(String(b.subject || ""));
+      if (sortBy === "Descending") return String(b.subject || "").localeCompare(String(a.subject || ""));
+      return String(b.startDate || "").localeCompare(String(a.startDate || "")); // Recent (default)
+    });
+  }, [filteredRows, sortBy]);
 
   // Pagination calculations
   const totalRows = orderedRows.length;
@@ -451,6 +475,111 @@ export default function GoalTrackingPage() {
             </div>
 
             <div className="d-flex align-items-center gap-2 flex-wrap">
+              {/* Goal Type Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#e2e8f0" }}
+                >
+                  <i className="ti ti-target text-muted" style={{ fontSize: "1rem" }} />
+                  Type: <span className="fw-semibold text-dark">{goalTypeFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ maxHeight: 260, overflowY: "auto", borderRadius: 10 }}>
+                  {availableGoalTypes.map((type) => (
+                    <li key={type}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${goalTypeFilter === type ? "active bg-primary text-white" : ""}`}
+                        onClick={() => setGoalTypeFilter(type)}
+                      >
+                        {type}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Status Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#e2e8f0" }}
+                >
+                  <i className="ti ti-flag text-muted" style={{ fontSize: "1rem" }} />
+                  Status: <span className="fw-semibold text-dark">{statusFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ borderRadius: 10 }}>
+                  {["All", "Active", "Inactive"].map((st) => (
+                    <li key={st}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${statusFilter === st ? "active bg-primary text-white" : ""}`}
+                        onClick={() => setStatusFilter(st)}
+                      >
+                        {st}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Sort By Dropdown */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#e2e8f0" }}
+                >
+                  <i className="ti ti-arrows-sort text-muted" style={{ fontSize: "1rem" }} />
+                  Sort: <span className="fw-semibold text-dark">
+                    {sortBy === "Recent" && "Newest"}
+                    {sortBy === "Oldest" && "Oldest"}
+                    {sortBy === "Ascending" && "Subject (A-Z)"}
+                    {sortBy === "Descending" && "Subject (Z-A)"}
+                  </span>
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" style={{ borderRadius: 10 }}>
+                  {[
+                    { key: "Recent", label: "Newest First" },
+                    { key: "Oldest", label: "Oldest First" },
+                    { key: "Ascending", label: "Subject (A-Z)" },
+                    { key: "Descending", label: "Subject (Z-A)" },
+                  ].map((opt) => (
+                    <li key={opt.key}>
+                      <button
+                        type="button"
+                        className={`dropdown-item rounded-1 py-2 ${sortBy === opt.key ? "active bg-primary text-white" : ""}`}
+                        onClick={() => setSortBy(opt.key)}
+                      >
+                        {opt.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Reset Filters button if any filter is active */}
+              {(goalTypeFilter !== "All" || statusFilter !== "All" || search !== "" || sortBy !== "Recent") && (
+                <button
+                  type="button"
+                  className="btn btn-link text-danger text-decoration-none fw-semibold d-flex align-items-center gap-1"
+                  onClick={() => {
+                    setGoalTypeFilter("All");
+                    setStatusFilter("All");
+                    setSearch("");
+                    setSortBy("Recent");
+                  }}
+                  style={{ fontSize: "0.9rem", padding: "0 8px" }}
+                >
+                  <i className="ti ti-x" /> Reset
+                </button>
+              )}
+
               <div className="dropdown">
                 <button
                   className="btn btn-outline-export dropdown-toggle d-flex align-items-center gap-2"

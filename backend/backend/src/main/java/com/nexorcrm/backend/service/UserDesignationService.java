@@ -26,9 +26,9 @@ public class UserDesignationService {
 
     public List<UserDesignation> getDesignations(Long userDepartmentId) {
         if (userDepartmentId == null) {
-            return userDesignationRepository.findAll();
+            return userDesignationRepository.findAllByOrderByIdAsc();
         }
-        return userDesignationRepository.findByUserDepartmentId(userDepartmentId);
+        return userDesignationRepository.findByUserDepartmentIdOrderByIdAsc(userDepartmentId);
     }
 
     public UserDesignation createDesignation(UserDesignationRequest request) {

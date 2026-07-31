@@ -5,6 +5,11 @@ export async function getTimesheets() {
   return Array.isArray(response?.data) ? response.data : [];
 }
 
+export async function getMyTimesheets() {
+  const response = await api.get("/api/timesheets/me");
+  return Array.isArray(response?.data) ? response.data : [];
+}
+
 export async function createTimesheet(payload) {
   const response = await api.post("/api/timesheets", payload);
   return response?.data || null;

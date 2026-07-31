@@ -1,5 +1,10 @@
 import api from "../utils/api";
 
+export async function listBranchWorkflowConfigs() {
+  const response = await api.get("/api/branch-workflow-config");
+  return Array.isArray(response?.data) ? response.data : [];
+}
+
 export async function getBranchWorkflowConfig(branchId) {
   const response = await api.get(`/api/branch-workflow-config/${branchId}`);
   return response?.data || null;

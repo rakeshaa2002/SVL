@@ -289,18 +289,16 @@ export default function TasksPage() {
             </nav>
           </div>
           <div className="d-flex align-items-center gap-3">
-            <div className="input-group" style={{ maxWidth: 240 }}>
-              <span className="input-group-text bg-white border-end-0">
-                <i className="ti ti-search text-muted" />
-              </span>
+            <div className="position-relative" style={{ width: 240 }}>
               <input
                 type="text"
-                className="form-control border-start-0 ps-0"
-                style={{ borderRadius: "0 8px 8px 0", height: 42 }}
+                className="form-control"
+                style={{ height: 42, borderRadius: 8, paddingLeft: 36, backgroundColor: "#fff" }}
                 placeholder="Search tasks..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
+              <i className="ti ti-search position-absolute text-muted" style={{ left: 12, top: "50%", transform: "translateY(-50%)", fontSize: "1rem", pointerEvents: "none" }} />
             </div>
             <button
               type="button"
@@ -504,12 +502,12 @@ export default function TasksPage() {
                           <div className="d-flex align-items-center justify-content-end gap-2">
                             <button
                               type="button"
-                              className="btn btn-sm"
-                              style={{ width: 32, height: 32, padding: 0, borderRadius: 8, border: "1px solid #e2e8f0", background: "#f8fafc" }}
+                              className="btn btn-sm d-inline-flex align-items-center justify-content-center gap-1"
+                              style={{  height: 32, padding: "0 10px", borderRadius: 8, border: "1px solid #e2e8f0", background: "#f8fafc" }}
                               onClick={() => handleEdit(task)}
                               title="Edit"
                             >
-                              <i className="ti ti-edit" style={{ color: "#3b82f6" }} />
+                              <i className="ti ti-edit" style={{ color: "#3b82f6" }} /><span>Edit</span>
                             </button>
                             <button
                               type="button"

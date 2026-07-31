@@ -13,6 +13,10 @@ import { getEmployees } from "../../api/employeesApi";
 import { extractApiErrorMessage } from "../../utils/errorMessage";
 import { useToast } from "../../components/system/ToastProvider";
 import PageSizeSelector from "../../components/admin/PageSizeSelector";
+import ColumnVisibilityDropdown from "../../components/admin/ColumnVisibilityDropdown";
+import LeadExportDropdown from "../../components/admin/LeadExportDropdown";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import "../../../public/assets/css/addModalShared.css";
 
 const initialForm = {
@@ -70,6 +74,171 @@ export default function DepartmentsPage() {
   const [searchText, setSearchText] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+
+  // Custom Columns & Export State
+  const [visibleColumns, setVisibleColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem("dept_col_visibility");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const handleColVisChange = (next) => {
+    setVisibleColumns(next);
+    try { localStorage.setItem("dept_col_visibility", JSON.stringify(next)); } catch {}
+  };
+
+  const deptColumns = [
+    { key: "name", label: "Department Name" },
+    { key: "assignedBranches", label: "Assigned Branches" },
+    { key: "noOfEmployees", label: "No of Employees" },
+    { key: "status", label: "Status" },
+  ];
+
+  const downloadTextFile = (filename, content, mime) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportCsv = () => {
+    const headers = ["Department Name", "Assigned Branches", "No of Employees", "Status"];
+    const body = filteredRows.map((row) => {
+      const assigned = Array.isArray(row.branchIds)
+        ? row.branchIds
+            .map((bId) => allBranches.find((b) => String(b.id) === String(bId))?.name || "")
+            .filter(Boolean)
+            .join(", ")
+        : "No Branches";
+      const empCount = departmentCounts.get(String(row.name || "").trim().toLowerCase()) || 0;
+      return [
+        row.name || "",
+        assigned,
+        String(empCount),
+        row.status || "",
+      ];
+    });
+    const csv = [headers, ...body]
+      .map((line) =>
+        line
+          .map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`)
+          .join(",")
+      )
+      .join("\n");
+    downloadTextFile(`departments-${Date.now()}.csv`, csv, "text/csv;charset=utf-8;");
+  };
+
+  const exportExcel = () => {
+    const headers = ["Department Name", "Assigned Branches", "No of Employees", "Status"];
+    const escapeXml = (unsafe) => {
+      return String(unsafe ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    };
+
+    const headerHtml = `      <tr>
+        ${headers.map((h) => `<th>${escapeXml(h)}</th>`).join("\n        ")}
+      </tr>`;
+
+    const rowsHtml = filteredRows
+      .map((row) => {
+        const assigned = Array.isArray(row.branchIds)
+          ? row.branchIds
+              .map((bId) => allBranches.find((b) => String(b.id) === String(bId))?.name || "")
+              .filter(Boolean)
+              .join(", ")
+          : "No Branches";
+        const empCount = departmentCounts.get(String(row.name || "").trim().toLowerCase()) || 0;
+        return `      <tr>
+        <td>${escapeXml(row.name)}</td>
+        <td>${escapeXml(assigned)}</td>
+        <td>${empCount}</td>
+        <td>${escapeXml(row.status)}</td>
+      </tr>`;
+      })
+      .join("\n");
+
+    const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>Departments</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+    downloadTextFile(`departments-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+  };
+
+  const exportPdf = () => {
+    const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+    const title = "Departments Export";
+    const generatedAt = new Date().toLocaleString();
+    doc.setFontSize(14);
+    doc.text(title, 40, 40);
+    doc.setFontSize(10);
+    doc.text(`Generated: ${generatedAt}`, 40, 58);
+
+    const headers = [["Department Name", "Assigned Branches", "No of Employees", "Status"]];
+    const data = filteredRows.map((row) => {
+      const assigned = Array.isArray(row.branchIds)
+        ? row.branchIds
+            .map((bId) => allBranches.find((b) => String(b.id) === String(bId))?.name || "")
+            .filter(Boolean)
+            .join(", ")
+        : "No Branches";
+      const empCount = departmentCounts.get(String(row.name || "").trim().toLowerCase()) || 0;
+      return [
+        row.name || "",
+        assigned,
+        String(empCount),
+        row.status || "",
+      ];
+    });
+
+    autoTable(doc, {
+      startY: 70,
+      head: headers,
+      body: data,
+      theme: "striped",
+      styles: { fontSize: 9, cellPadding: 6 },
+      headStyles: { fillColor: [79, 70, 229] },
+    });
+
+    doc.save(`departments-${Date.now()}.pdf`);
+  };
 
   const load = async () => {
     setLoading(true);
@@ -167,9 +336,11 @@ export default function DepartmentsPage() {
 
   // Filter, Search & Pagination Logic
   const filteredRows = useMemo(() => {
-    const sorted = [...rows].sort((a, b) =>
-      String(a.name || "").localeCompare(String(b.name || ""))
-    );
+    const sorted = [...rows].sort((a, b) => {
+      const idA = Number(a.id) || 0;
+      const idB = Number(b.id) || 0;
+      return idB - idA;
+    });
     const search = searchText.trim().toLowerCase();
     return sorted.filter((row) => {
       const status = String(row?.status || "ACTIVE").toUpperCase();
@@ -359,18 +530,31 @@ export default function DepartmentsPage() {
                   onChange={(e) => setSearchText(e.target.value)}
                 />
               </div>
-              <button
-                type="button"
-                className={`btn btn-outline-filter d-flex align-items-center gap-2 ${filterOpen ? 'active' : ''}`}
-                style={{ height: 42, padding: "0 18px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem" }}
-                onClick={() => {
-                  setDraftFilters(filters);
-                  setFilterOpen(true);
-                }}
-              >
-                <i className="ti ti-filter" style={{ fontSize: "1rem" }} />
-                Filters
-              </button>
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  className={`btn btn-outline-filter d-flex align-items-center gap-2 ${filterOpen ? 'active' : ''}`}
+                  style={{ height: 42, padding: "0 18px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem" }}
+                  onClick={() => {
+                    setDraftFilters(filters);
+                    setFilterOpen(true);
+                  }}
+                >
+                  <i className="ti ti-filter" style={{ fontSize: "1rem" }} />
+                  Filters
+                </button>
+                <ColumnVisibilityDropdown
+                  columns={deptColumns}
+                  visible={visibleColumns}
+                  onChange={handleColVisChange}
+                />
+                <LeadExportDropdown
+                  exportExcel={exportExcel}
+                  exportCsv={exportCsv}
+                  exportPdf={exportPdf}
+                  pageKey="departments"
+                />
+              </div>
             </div>
 
             {/* Filter Drawer */}
@@ -455,7 +639,7 @@ export default function DepartmentsPage() {
                     </div>
                   </div>
 
-                  <div className="p-3 border-top d-flex gap-2 position-absolute bottom-0 w-100 bg-white">
+                  <div className="p-3 border-top d-flex gap-2">
                     <button
                       type="button"
                       className="btn btn-light w-50"
@@ -489,10 +673,10 @@ export default function DepartmentsPage() {
                     <thead>
                       <tr>
                         <th className="text-muted" style={{ width: 100, fontWeight: "600", fontSize: "0.85rem" }}>#</th>
-                        <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Department</th>
-                        <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Assigned Branches</th>
-                        <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>No of Employees</th>
-                        <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Status</th>
+                        {visibleColumns["name"] !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Department</th>}
+                        {visibleColumns["assignedBranches"] !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Assigned Branches</th>}
+                        {visibleColumns["noOfEmployees"] !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>No of Employees</th>}
+                        {visibleColumns["status"] !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Status</th>}
                         <th className="text-muted text-end" style={{ width: 180, fontWeight: "600", fontSize: "0.85rem" }}>Action</th>
                       </tr>
                     </thead>
@@ -509,36 +693,42 @@ export default function DepartmentsPage() {
                           return (
                             <tr key={row.id || row.name}>
                               <td className="fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>{(page - 1) * pageSize + idx + 1}</td>
-                              <td className="fw-semibold" style={{ color: "#0f172a", fontSize: "0.9rem" }}>{row.name || "-"}</td>
-                              <td>
-                                {row.branchNames && row.branchNames.length > 0 ? (
-                                  <div className="d-flex flex-wrap gap-1">
-                                    {row.branchNames.map((name, i) => (
-                                      <span key={i} className="badge bg-light text-dark border" style={{ fontSize: "0.75rem" }}>
-                                        {name}
-                                      </span>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <span className="text-muted small">No Branches</span>
-                                )}
-                              </td>
-                              <td style={{ color: "#475569", fontSize: "0.9rem" }}>
-                                {departmentCounts.get(String(row.name || "").trim().toLowerCase()) ??
-                                  row.employeeCount ??
-                                  row.noOfEmployees ??
-                                  0}
-                              </td>
-                              <td>
-                                <span
-                                  className={`badge d-inline-flex align-items-center badge-xs ${
-                                    active ? "badge-success" : "badge-danger"
-                                  }`}
-                                >
-                                  <i className="ti ti-point-filled me-1"></i>
-                                  {active ? "Active" : "Inactive"}
-                                </span>
-                              </td>
+                              {visibleColumns["name"] !== false && <td className="fw-semibold" style={{ color: "#0f172a", fontSize: "0.9rem" }}>{row.name || "-"}</td>}
+                              {visibleColumns["assignedBranches"] !== false && (
+                                <td>
+                                  {row.branchNames && row.branchNames.length > 0 ? (
+                                    <div className="d-flex flex-wrap gap-1">
+                                      {row.branchNames.map((name, i) => (
+                                        <span key={i} className="badge bg-light text-dark border" style={{ fontSize: "0.75rem" }}>
+                                          {name}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-muted small">No Branches</span>
+                                  )}
+                                </td>
+                              )}
+                              {visibleColumns["noOfEmployees"] !== false && (
+                                <td style={{ color: "#475569", fontSize: "0.9rem" }}>
+                                  {departmentCounts.get(String(row.name || "").trim().toLowerCase()) ??
+                                    row.employeeCount ??
+                                    row.noOfEmployees ??
+                                    0}
+                                </td>
+                              )}
+                              {visibleColumns["status"] !== false && (
+                                <td>
+                                  <span
+                                    className={`badge d-inline-flex align-items-center badge-xs ${
+                                      active ? "badge-success" : "badge-danger"
+                                    }`}
+                                  >
+                                    <i className="ti ti-point-filled me-1"></i>
+                                    {active ? "Active" : "Inactive"}
+                                  </span>
+                                </td>
+                              )}
                               <td className="text-end">
                                 <div className="d-flex justify-content-end gap-2">
                                   <button

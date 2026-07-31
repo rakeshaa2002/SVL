@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8082";
+const API_BASE = import.meta.env.VITE_API_URL || "https://erp.svlpackaging.com";
 
 export function resolveMediaUrl(value) {
   const raw = String(value || "").trim();

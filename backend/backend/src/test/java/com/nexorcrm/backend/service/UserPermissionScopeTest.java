@@ -43,6 +43,7 @@ class UserPermissionScopeTest {
     @Mock private UserGroupMemberRepository userGroupMemberRepository;
     @Mock private RefreshTokenService refreshTokenService;
     @Mock private SecuritySettingsService securitySettingsService;
+    @Mock private SecurityPolicySettingsService securityPolicySettingsService;
     @Mock private AuditService auditService;
 
     @InjectMocks private SuperAdminService superAdminService;

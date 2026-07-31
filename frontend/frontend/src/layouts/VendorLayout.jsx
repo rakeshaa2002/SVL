@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { clearVendorSession, getVendorSession, setVendorSession } from "../utils/vendorSession";
 import { logoutVendor, refreshVendorSession } from "../api/vendorAuthApi";
@@ -7,6 +7,7 @@ import BottomNav from "../components/layout/BottomNav";
 
 export default function VendorLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const session = getVendorSession();
   const [booting, setBooting] = useState(true);
 
@@ -69,7 +70,7 @@ export default function VendorLayout() {
               <div className="customer-topbar__name">
               {session?.username || session?.officialEmail || "Vendor"}
               </div>
-              <button className="btn btn-sm btn-outline-secondary" onClick={handleLogout}>
+              <button className="btn btn-sm btn-outline-secondary" onClick={handleLogout} data-access-lock-allow>
                 Logout
               </button>
             </div>
@@ -125,7 +126,7 @@ export default function VendorLayout() {
       </div>
 
       <div className="page-wrapper">
-        <div className="content">
+        <div className="content" key={location.pathname}>
           <Outlet />
         </div>
       </div>

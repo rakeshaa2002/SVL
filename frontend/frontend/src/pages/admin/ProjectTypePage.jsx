@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   createProjectType,
   deleteProjectType,
@@ -23,6 +25,88 @@ function formatCreatedAt(value) {
   });
 }
 
+const EXPORT_COLUMNS = [
+  { key: "typeId", label: "Type ID", get: (r) => r.typeId ?? r.id ?? "-" },
+  { key: "projectType", label: "Project Type", get: (r) => r.projectType || "-" },
+  { key: "createdDate", label: "Created Date", get: (r) => formatCreatedAt(r.createdDate) },
+];
+
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportProjectTypeExcel(rows, columns) {
+  const escapeXml = (unsafe) =>
+    String(unsafe ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const headerHtml = `      <tr>${columns.map((c) => `<th>${escapeXml(c.label)}</th>`).join("")}</tr>`;
+  const rowsHtml = rows.map(
+    (row) => `      <tr>${columns.map((c) => `<td>${escapeXml(c.get(row))}</td>`).join("")}</tr>`
+  ).join("\n");
+
+  const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>ProjectTypes</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+  downloadTextFile(`project-types-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+}
+
+function exportProjectTypePdf(rows, columns) {
+  const doc = new jsPDF({ orientation: columns.length > 5 ? "landscape" : "portrait", unit: "pt", format: "a4" });
+  doc.setFontSize(14);
+  doc.text("Project Type List", 40, 40);
+  doc.setFontSize(10);
+  doc.text(`Generated: ${new Date().toLocaleString()}`, 40, 58);
+
+  autoTable(doc, {
+    startY: 70,
+    head: [columns.map((c) => c.label)],
+    body: rows.map((row) => columns.map((c) => c.get(row))),
+    theme: "striped",
+    styles: { fontSize: 9, cellPadding: 6 },
+    headStyles: { fillColor: [59, 130, 246] },
+  });
+
+  doc.save(`project-types-${Date.now()}.pdf`);
+}
+
 function ProjectTypePage() {
   const { showSuccess, showError } = useToast();
   const [rows, setRows] = useState([]);
@@ -38,6 +122,13 @@ function ProjectTypePage() {
   const [searchText, setSearchText] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  // Export states
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormat, setExportFormat] = useState("pdf");
+  const [exportCols, setExportCols] = useState(() =>
+    Object.fromEntries(EXPORT_COLUMNS.map((c) => [c.key, true]))
+  );
 
   const loadProjectType = async () => {
     setLoading(true);
@@ -135,6 +226,22 @@ function ProjectTypePage() {
     }
   };
 
+  const toggleExportCol = (key) => {
+    setExportCols((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const activeExportColumns = EXPORT_COLUMNS.filter((c) => exportCols[c.key]);
+
+  const runCustomExport = () => {
+    if (activeExportColumns.length === 0) return;
+    if (exportFormat === "excel") {
+      exportProjectTypeExcel(filteredRows, activeExportColumns);
+    } else {
+      exportProjectTypePdf(filteredRows, activeExportColumns);
+    }
+    setShowExportModal(false);
+  };
+
   return (
     <div className="container-fluid content">
       <div className="card border-0 shadow-sm p-4 mb-4 bg-white" style={{ borderRadius: 12 }}>
@@ -172,6 +279,30 @@ function ProjectTypePage() {
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
+            </div>
+
+            <div className="dropdown">
+              <button className="btn btn-white border d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
+                <i className="ti ti-download text-muted" />Export
+              </button>
+              <ul className="dropdown-menu dropdown-menu-end p-2">
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportProjectTypePdf(filteredRows, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-pdf me-1 text-danger" />Export as PDF
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportProjectTypeExcel(filteredRows, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-xls me-1 text-success" />Export as Excel
+                  </button>
+                </li>
+                <li><hr className="dropdown-divider" /></li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => setShowExportModal(true)}>
+                    <i className="ti ti-columns me-1 text-primary" />Custom Column Export...
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
 
@@ -416,6 +547,63 @@ function ProjectTypePage() {
                     disabled={saving}
                   >
                     {saving ? "Deleting..." : "Delete"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="modal-backdrop fade show" style={{ zIndex: 1040 }} />
+        </>
+      )}
+
+      {/* Custom Column Export Modal */}
+      {showExportModal && (
+        <>
+          <div className="modal fade show" style={{ display: "block", zIndex: 1060 }} tabIndex="-1">
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content">
+                <div className="modal-header">
+                  <h4 className="modal-title fw-bold">Custom Column Export</h4>
+                  <button type="button" className="btn-close" onClick={() => setShowExportModal(false)} />
+                </div>
+                <div className="modal-body">
+                  <p className="text-muted fs-13 mb-3">Choose which columns to include, then export the current filtered list ({filteredRows.length} {filteredRows.length === 1 ? "row" : "rows"}).</p>
+
+                  <div className="row mb-3">
+                    {EXPORT_COLUMNS.map((col) => (
+                      <div className="col-6 mb-2" key={col.key}>
+                        <div className="form-check">
+                          <input
+                            className="form-check-input"
+                            type="checkbox"
+                            id={`export-col-${col.key}`}
+                            checked={!!exportCols[col.key]}
+                            onChange={() => toggleExportCol(col.key)}
+                          />
+                          <label className="form-check-label" htmlFor={`export-col-${col.key}`}>
+                            {col.label}
+                          </label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <label className="form-label fw-semibold">Format</label>
+                  <div className="d-flex gap-3">
+                    <div className="form-check">
+                      <input className="form-check-input" type="radio" name="exportFormat" id="export-format-pdf" checked={exportFormat === "pdf"} onChange={() => setExportFormat("pdf")} />
+                      <label className="form-check-label" htmlFor="export-format-pdf">PDF</label>
+                    </div>
+                    <div className="form-check">
+                      <input className="form-check-input" type="radio" name="exportFormat" id="export-format-excel" checked={exportFormat === "excel"} onChange={() => setExportFormat("excel")} />
+                      <label className="form-check-label" htmlFor="export-format-excel">Excel</label>
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-white border me-2" onClick={() => setShowExportModal(false)}>Cancel</button>
+                  <button type="button" className="btn btn-primary" onClick={runCustomExport} disabled={activeExportColumns.length === 0}>
+                    <i className="ti ti-download me-1" />Export
                   </button>
                 </div>
               </div>

@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface UserGroupRepository extends JpaRepository<UserGroup, Long> {
-    List<UserGroup> findAllByOrderByNameAsc();
+    List<UserGroup> findAllByOrderByIdDesc();
 
     boolean existsByNameIgnoreCase(String name);
 
@@ -14,12 +14,21 @@ public interface UserGroupRepository extends JpaRepository<UserGroup, Long> {
 
     boolean existsByNameIgnoreCaseAndInstitutionNameIgnoreCaseAndIdNot(String name, String institutionName, Long id);
 
-    List<UserGroup> findByInstitutionNameIgnoreCaseAndDepartmentNameIgnoreCaseOrderByNameAsc(
+    List<UserGroup> findByInstitutionNameIgnoreCaseAndDepartmentNameIgnoreCaseOrderByIdDesc(
             String institutionName,
             String departmentName
     );
 
-    List<UserGroup> findByInstitutionNameIgnoreCaseOrderByNameAsc(String institutionName);
+    List<UserGroup> findByInstitutionNameIgnoreCaseOrderByIdDesc(String institutionName);
 
     java.util.Optional<UserGroup> findByNameIgnoreCase(String name);
+
+    List<UserGroup> findAllByOrderByNameAsc();
+
+    List<UserGroup> findByInstitutionNameIgnoreCaseOrderByNameAsc(String institutionName);
+
+    List<UserGroup> findByInstitutionNameIgnoreCaseAndDepartmentNameIgnoreCaseOrderByNameAsc(
+            String institutionName,
+            String departmentName
+    );
 }

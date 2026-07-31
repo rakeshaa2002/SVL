@@ -5,6 +5,11 @@ export async function getLeaves() {
   return Array.isArray(response?.data) ? response.data : [];
 }
 
+export async function getMyLeaves() {
+  const response = await api.get("/api/leaves/me");
+  return Array.isArray(response?.data) ? response.data : [];
+}
+
 export async function createLeave(payload) {
   const response = await api.post("/api/leaves", payload);
   return response?.data || null;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   addGroupMember,
   deleteUserGroup,
@@ -30,7 +30,6 @@ const EMPTY_SCOPE = {
 
 export default function UserGroupEditPage() {
   const { id } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const currentRole = String(currentUser?.role || "").toUpperCase();
@@ -40,7 +39,7 @@ export default function UserGroupEditPage() {
   const isTeamLead = currentRole === "TEAM_LEAD";
   const { showSuccess, showError } = useToast();
 
-  const [group, setGroup] = useState(location.state?.group || null);
+  const [group, setGroup] = useState(null);
   const [form, setForm] = useState({ name: "" });
   const [scope, setScope] = useState(EMPTY_SCOPE);
   const [orgSelection, setOrgSelection] = useState(null);
@@ -49,8 +48,8 @@ export default function UserGroupEditPage() {
   const [departments, setDepartments] = useState([]);
   const [designations, setDesignations] = useState([]);
   const [members, setMembers] = useState([]);
+  const [pendingMembers, setPendingMembers] = useState([]);
   const [assignableUsers, setAssignableUsers] = useState([]);
-  const [selectedUserId, setSelectedUserId] = useState("");
   const [selectedDepartmentId, setSelectedDepartmentId] = useState("");
   const [loading, setLoading] = useState(false);
   const [orgLoading, setOrgLoading] = useState(false);
@@ -121,12 +120,12 @@ export default function UserGroupEditPage() {
   }, [currentUser?.id, showError]);
 
   useEffect(() => {
+    // Always refetch from the server rather than trusting location.state.group: React
+    // Router's navigation state is backed by the browser's native history.state, which
+    // survives a page refresh (F5) as a stale snapshot from whenever "Edit" was first
+    // clicked - trusting it here made saved edits appear reverted after a refresh.
     let isMounted = true;
     const loadGroup = async () => {
-      if (group) {
-        setForm({ name: group.name || "" });
-        return;
-      }
       setLoading(true);
       try {
         const rows = await getUserGroups();
@@ -148,7 +147,7 @@ export default function UserGroupEditPage() {
     return () => {
       isMounted = false;
     };
-  }, [group, id, showError]);
+  }, [id, showError]);
 
   useEffect(() => {
     let isMounted = true;
@@ -257,6 +256,10 @@ export default function UserGroupEditPage() {
       isMounted = false;
     };
   }, [group?.id, showError]);
+
+  useEffect(() => {
+    setPendingMembers(members);
+  }, [members]);
 
   const deptNamesString = useMemo(
     () => selectedDepartments.map((d) => String(d.name || "")).sort().join(","),
@@ -455,12 +458,25 @@ export default function UserGroupEditPage() {
         pageKeys: Array.isArray(group?.pageKeys) ? group.pageKeys : [],
         memberScope: "NONE",
       });
+
+      const addedMembers = pendingMembers.filter(
+        (pending) => !members.some((existing) => String(existing.userId) === String(pending.userId)),
+      );
+      const removedMembers = members.filter(
+        (existing) => !pendingMembers.some((pending) => String(pending.userId) === String(existing.userId)),
+      );
+      await Promise.all([
+        ...addedMembers.map((member) => addGroupMember(group.id, member.userId)),
+        ...removedMembers.map((member) => removeGroupMember(group.id, member.userId)),
+      ]);
+
       const nextPageKeys = Array.isArray(updated.pageKeys)
         ? updated.pageKeys
         : Array.isArray(group?.pageKeys)
           ? group.pageKeys
           : [];
       setGroup({ ...updated, pageKeys: nextPageKeys });
+      await refreshMembers();
       showSuccess("Group updated");
     } catch (e) {
       showError(extractApiErrorMessage(e, "Failed to update group"));
@@ -469,33 +485,20 @@ export default function UserGroupEditPage() {
     }
   };
 
-  const handleAddMember = async () => {
-    if (!group?.id || !selectedUserId) return;
-    setLoading(true);
-    try {
-      await addGroupMember(group.id, selectedUserId);
-      await refreshMembers();
-      setSelectedUserId("");
-      showSuccess("Member added");
-    } catch (e) {
-      showError(extractApiErrorMessage(e, "Failed to add member"));
-    } finally {
-      setLoading(false);
-    }
+  const handleAddMember = (userId) => {
+    if (!userId) return;
+    const user = assignableUsers.find((item) => String(item.id) === String(userId));
+    if (!user) return;
+    setPendingMembers((prev) =>
+      prev.some((member) => String(member.userId) === String(userId))
+        ? prev
+        : [...prev, { userId: user.id, username: user.username, role: user.role }],
+    );
   };
 
-  const handleRemoveMember = async (userId) => {
-    if (!group?.id || !userId) return;
-    setLoading(true);
-    try {
-      await removeGroupMember(group.id, userId);
-      await refreshMembers();
-      showSuccess("Member removed");
-    } catch (e) {
-      showError(extractApiErrorMessage(e, "Failed to remove member"));
-    } finally {
-      setLoading(false);
-    }
+  const handleRemoveMember = (userId) => {
+    if (!userId) return;
+    setPendingMembers((prev) => prev.filter((member) => String(member.userId) !== String(userId)));
   };
 
   const handleDeleteGroup = async () => {
@@ -560,10 +563,8 @@ export default function UserGroupEditPage() {
             isTeamLead={isTeamLead}
             departmentMultiSelect={isManager}
             showDesignationPicker={!isAdmin && !isManager}
-            selectedUserId={selectedUserId}
-            onUserSelect={setSelectedUserId}
             assignableUsers={assignableUsers}
-            members={members}
+            members={pendingMembers}
             onAddMember={handleAddMember}
             onRemoveMember={handleRemoveMember}
             onSave={handleSave}

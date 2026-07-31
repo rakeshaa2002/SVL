@@ -12,7 +12,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/service-types/{serviceTypeId}/fields")
-@CrossOrigin(origins = "http://localhost:3000")
+@CrossOrigin(origins = "https://erp.svlpackaging.com")
 public class ProductFieldConfigController {
 
     private final ProductFieldConfigService service;

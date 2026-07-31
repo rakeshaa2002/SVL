@@ -6,4 +6,5 @@ import java.util.List;
 
 public interface TodoRepository extends JpaRepository<Todo, Long> {
     List<Todo> findByUserIdOrderByCreatedAtDesc(Long userId);
+    List<Todo> findAllByOrderByCreatedAtDesc();
 }

@@ -30,7 +30,7 @@ public class PayrollItemsService {
 
     // Additions CRUD
     public List<PayrollAddition> listAdditions() {
-        return additionRepository.findByDeletedFalseOrderByNameAsc();
+        return additionRepository.findByDeletedFalseOrderByCreatedAtDesc();
     }
 
     public PayrollAddition createAddition(PayrollAddition addition) {
@@ -59,7 +59,7 @@ public class PayrollItemsService {
 
     // Overtimes CRUD
     public List<PayrollOvertime> listOvertimes() {
-        return overtimeRepository.findByDeletedFalseOrderByNameAsc();
+        return overtimeRepository.findByDeletedFalseOrderByCreatedAtDesc();
     }
 
     public PayrollOvertime createOvertime(PayrollOvertime overtime) {
@@ -87,7 +87,7 @@ public class PayrollItemsService {
 
     // Deductions CRUD
     public List<PayrollDeduction> listDeductions() {
-        return deductionRepository.findByDeletedFalseOrderByNameAsc();
+        return deductionRepository.findByDeletedFalseOrderByCreatedAtDesc();
     }
 
     public PayrollDeduction createDeduction(PayrollDeduction deduction) {

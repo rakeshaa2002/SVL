@@ -64,3 +64,9 @@ restore-points/
 # Archives
 # =========================
 *.zip
+
+# =========================
+# Uploaded user files (PII)
+# =========================
+uploads/
+backend/backend/uploads/

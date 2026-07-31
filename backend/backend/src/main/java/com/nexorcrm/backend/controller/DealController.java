@@ -161,13 +161,18 @@ public class DealController {
     }
 
     @PatchMapping("/{id}/mark-delivered")
-    public DealResponse markDelivered(@PathVariable Long id, Authentication authentication) {
+    public DealResponse markDelivered(
+            @PathVariable Long id,
+            @RequestParam(value = "force", required = false, defaultValue = "false") boolean force,
+            Authentication authentication) {
         try {
-            return dealService.markDelivered(id, authentication.getName());
+            return dealService.markDelivered(id, force, authentication.getName());
         } catch (EntityNotFoundException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
         } catch (AccessDeniedException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
     }
 
@@ -183,6 +188,23 @@ public class DealController {
             return dealService.updateProductionWorkStatus(id, workStatus, authentication.getName());
         } catch (EntityNotFoundException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+        }
+    }
+
+    @PatchMapping("/{id}/delivery-status")
+    public DealResponse updateDeliveryStatus(@PathVariable Long id, @RequestBody Map<String, Object> payload, Authentication authentication) {
+        try {
+            String status = payload == null || payload.get("status") == null
+                    ? null
+                    : String.valueOf(payload.get("status")).trim();
+            if (status == null || status.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status is required");
+            }
+            return dealService.updateDeliveryStatus(id, status, authentication.getName());
+        } catch (EntityNotFoundException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+        } catch (AccessDeniedException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
         }
     }
 

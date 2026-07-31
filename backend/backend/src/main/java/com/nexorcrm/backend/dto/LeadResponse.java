@@ -115,6 +115,7 @@ public class LeadResponse {
     private Long duplicateOfLeadId;
     private String duplicateOfLeadRef;
     private String duplicateOfLeadName;
+    private String duplicateReason;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -151,6 +152,8 @@ public class LeadResponse {
     public void setDuplicateOfLeadRef(String duplicateOfLeadRef) { this.duplicateOfLeadRef = duplicateOfLeadRef; }
     public String getDuplicateOfLeadName() { return duplicateOfLeadName; }
     public void setDuplicateOfLeadName(String duplicateOfLeadName) { this.duplicateOfLeadName = duplicateOfLeadName; }
+    public String getDuplicateReason() { return duplicateReason; }
+    public void setDuplicateReason(String duplicateReason) { this.duplicateReason = duplicateReason; }
 
     public Long getId() {
         return id;

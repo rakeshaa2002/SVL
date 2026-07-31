@@ -18,6 +18,11 @@ export async function getFlowGroups() {
   return Array.isArray(response?.data) ? response.data : [];
 }
 
+export async function listFlows() {
+  const response = await api.get("/api/flow/list");
+  return Array.isArray(response?.data) ? response.data : [];
+}
+
 export async function updateLeadFlow(payload, scope = {}) {
   const response = await api.put("/api/flow", {
     ...payload,

@@ -160,7 +160,7 @@
 }
 
 .qt-template-card {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   padding: 20px;
@@ -179,7 +179,7 @@
 }
 
 .qt-template-card.active {
-  border-color: #2563eb;
+  border-color: var(--mui-primary-dark);
   background: #f8fafc;
 }
 
@@ -190,7 +190,7 @@
   left: 0;
   width: 4px;
   height: 100%;
-  background: #2563eb;
+  background: var(--mui-primary-dark);
 }
 
 .qt-card-header {
@@ -223,7 +223,7 @@
 }
 
 .qt-status-badge.active {
-  background-color: #dbeafe;
+  background-color: var(--mui-primary-50);
   color: #1e40af;
 }
 
@@ -261,12 +261,12 @@
 }
 
 .qt-btn-primary {
-  background-color: #2563eb;
+  background-color: var(--mui-primary-dark);
   color: #ffffff;
 }
 
 .qt-btn-primary:hover {
-  background-color: #1d4ed8;
+  background-color: var(--mui-primary-dark);
 }
 
 .qt-btn-secondary {
@@ -338,7 +338,7 @@
 }
 
 input:checked + .qt-slider {
-  background-color: #2563eb;
+  background-color: var(--mui-primary-dark);
 }
 
 input:checked + .qt-slider:before {

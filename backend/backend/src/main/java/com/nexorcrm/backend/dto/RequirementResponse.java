@@ -33,6 +33,12 @@ public class RequirementResponse {
 
     // Audit
     private Long employeeId;
+    private Long ownerId;
+    private String ownerName;
+    private Long createdById;
+    private String createdByName;
+    private Long updatedById;
+    private String updatedByName;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -103,6 +109,24 @@ public class RequirementResponse {
 
     public Long getEmployeeId() { return employeeId; }
     public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
+
+    public Long getOwnerId() { return ownerId; }
+    public void setOwnerId(Long ownerId) { this.ownerId = ownerId; }
+
+    public String getOwnerName() { return ownerName; }
+    public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
+
+    public Long getCreatedById() { return createdById; }
+    public void setCreatedById(Long createdById) { this.createdById = createdById; }
+
+    public String getCreatedByName() { return createdByName; }
+    public void setCreatedByName(String createdByName) { this.createdByName = createdByName; }
+
+    public Long getUpdatedById() { return updatedById; }
+    public void setUpdatedById(Long updatedById) { this.updatedById = updatedById; }
+
+    public String getUpdatedByName() { return updatedByName; }
+    public void setUpdatedByName(String updatedByName) { this.updatedByName = updatedByName; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

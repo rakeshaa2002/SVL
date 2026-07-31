@@ -2,7 +2,7 @@ import api from "../utils/api";
 import vendorApi, { setVendorAccessToken } from "../utils/vendorApi";
 import { getVendorSession } from "../utils/vendorSession";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8082";
+const API_BASE = import.meta.env.VITE_API_URL || "https://erp.svlpackaging.com";
 
 function buildVendorOrderFormData(order) {
   const formData = new FormData();

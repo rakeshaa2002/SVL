@@ -14,7 +14,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -134,5 +137,57 @@ public class LeadPaymentEntryService {
                 salesOrderRepository.save(so);
             }
         }
+    }
+
+    public List<Map<String, Object>> getPaymentReport() {
+        List<LeadPaymentEntry> entries = paymentEntryRepository.findAll();
+        List<Map<String, Object>> report = new ArrayList<>();
+        for (LeadPaymentEntry entry : entries) {
+            Map<String, Object> map = new HashMap<>();
+            String txId = entry.getReferenceNo();
+            if (txId == null || txId.trim().isEmpty()) {
+                txId = "PAY-" + String.format("%04d", entry.getId() != null ? entry.getId() : 0);
+            }
+            map.put("id", txId);
+            map.put("entryId", entry.getId());
+
+            String clientName = "Unknown Client";
+            if (entry.getLeadId() != null) {
+                Optional<Lead> leadOpt = leadRepository.findById(entry.getLeadId());
+                if (leadOpt.isPresent() && leadOpt.get().getName() != null && !leadOpt.get().getName().trim().isEmpty()) {
+                    clientName = leadOpt.get().getName();
+                } else {
+                    clientName = "Lead #" + entry.getLeadId();
+                }
+            }
+            map.put("client", clientName);
+
+            String invoiceNo = "INV-" + (1000 + (entry.getId() != null ? entry.getId() : 0));
+            if (entry.getSalesOrderId() != null) {
+                Optional<SalesOrder> soOpt = salesOrderRepository.findById(entry.getSalesOrderId());
+                if (soOpt.isPresent() && soOpt.get().getSoNumber() != null) {
+                    invoiceNo = soOpt.get().getSoNumber();
+                } else {
+                    invoiceNo = "SO-" + entry.getSalesOrderId();
+                }
+            }
+            map.put("invoice", invoiceNo);
+
+            String dateStr = entry.getCreatedAt() != null ? entry.getCreatedAt().toLocalDate().toString() : java.time.LocalDate.now().toString();
+            map.put("date", dateStr);
+
+            map.put("method", entry.getPaymentMethod() != null ? entry.getPaymentMethod() : "Bank Transfer");
+
+            String status = entry.getStatus() != null ? entry.getStatus() : "PENDING";
+            if ("VERIFIED".equalsIgnoreCase(status)) status = "Completed";
+            else if ("PENDING".equalsIgnoreCase(status)) status = "Pending";
+            else if ("REJECTED".equalsIgnoreCase(status)) status = "Failed";
+            map.put("status", status);
+
+            map.put("amount", entry.getAmount() != null ? entry.getAmount() : BigDecimal.ZERO);
+
+            report.add(map);
+        }
+        return report;
     }
 }

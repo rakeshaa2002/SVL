@@ -5,6 +5,7 @@ import { attachAdminNavigationHandlers } from "../../utils/adminNavigation";
 import { useAuth } from "../../context/AuthContext";
 import { getLeadChatNotifications } from "../../api/leadsApi";
 import { getChatRooms } from "../../api/chatApi";
+import { getSystemNotifications, markSystemNotificationRead, markAllSystemNotificationsRead } from "../../api/systemNotificationsApi";
 
 export default function Topbar({
   isMobileSidebarOpen = false,
@@ -23,9 +24,10 @@ export default function Topbar({
     let active = true;
     const fetchNotifications = async () => {
       try {
-        const [leadRows, chatRooms] = await Promise.all([
+        const [leadRows, chatRooms, sysNotifs] = await Promise.all([
           getLeadChatNotifications(),
-          getChatRooms().catch(() => [])
+          getChatRooms().catch(() => []),
+          getSystemNotifications().catch(() => [])
         ]);
         if (!active) return;
 
@@ -41,7 +43,14 @@ export default function Topbar({
             isMuted: r.isMuted
           }));
 
-        const combined = [...leadRows, ...chatRows].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        const systemRows = sysNotifs.map(r => ({
+          ...r,
+          messageId: `sys-${r.id}`,
+          threadType: r.title || "System Alert",
+          senderRole: "System"
+        }));
+
+        const combined = [...leadRows, ...chatRows, ...systemRows].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
         setNotifications(combined);
 
         const lastSeenStr = localStorage.getItem("lastSeenNotificationTime");
@@ -62,6 +71,9 @@ export default function Topbar({
             unreadCountVal += r.unreadCount;
           }
         });
+
+        const unreadSysCount = systemRows.filter(r => r.isRead === false).length;
+        unreadCountVal += unreadSysCount;
 
         setUnreadCount(unreadCountVal);
       } catch (e) {
@@ -335,6 +347,7 @@ export default function Topbar({
         onClick={() => {
           setUnreadCount(0);
           localStorage.setItem("lastSeenNotificationTime", new Date().toISOString());
+          markAllSystemNotificationsRead().catch(() => {});
         }}
       >
         <i className="ti ti-bell"></i>
@@ -356,9 +369,14 @@ export default function Topbar({
             notifications.map((item, idx) => (
               <Link
                 key={item.messageId || idx}
-                to={item.threadType === "Direct Chat" ? "/chat" : "/leads"}
+                to={item.targetUrl || (item.threadType === "Direct Chat" ? "/chat" : "/leads")}
                 className="list-group-item list-group-item-action p-3"
-                style={{ borderBottom: "1px solid #f1f5f9" }}
+                style={{ borderBottom: "1px solid #f1f5f9", backgroundColor: item.isRead === false ? "rgba(59, 130, 246, 0.05)" : "transparent" }}
+                onClick={() => {
+                  if (item.id && item.senderRole === "System") {
+                    markSystemNotificationRead(item.id).catch(() => {});
+                  }
+                }}
               >
                 <div className="d-flex justify-content-between align-items-start mb-1">
                   <span className="fw-semibold text-dark small" style={{ textTransform: "capitalize" }}>
@@ -395,6 +413,7 @@ export default function Topbar({
           <img
             src={user?.profilePhotoUrl || "/assets/img/profiles/avatar-12.jpg"}
             alt="User"
+            onError={(e) => { e.target.onerror = null; e.target.src = "/assets/img/profiles/avatar-12.jpg"; }}
           />
         </span>
       </a>
@@ -405,7 +424,7 @@ export default function Topbar({
         <Link className="dropdown-item" to="/profile-settings">
           Settings
         </Link>
-        <button className="dropdown-item" onClick={handleLogout}>
+        <button className="dropdown-item" onClick={handleLogout} data-access-lock-allow>
           Logout
         </button>
       </div>
@@ -563,6 +582,7 @@ export default function Topbar({
                   <img
                     src={user?.profilePhotoUrl || "/assets/img/profiles/avatar-12.jpg"}
                     alt="User"
+                    onError={(e) => { e.target.onerror = null; e.target.src = "/assets/img/profiles/avatar-12.jpg"; }}
                     className="mobile-avatar-img"
                   />
                   <span className="mobile-avatar-online"></span>
@@ -574,6 +594,7 @@ export default function Topbar({
                     <img
                       src={user?.profilePhotoUrl || "/assets/img/profiles/avatar-12.jpg"}
                       alt="User"
+                      onError={(e) => { e.target.onerror = null; e.target.src = "/assets/img/profiles/avatar-12.jpg"; }}
                       className="mobile-avatar-img"
                     />
                     <span className="mobile-avatar-online"></span>
@@ -597,7 +618,7 @@ export default function Topbar({
                   Settings
                 </Link>
                 <div className="mobile-user-dropdown__divider"></div>
-                <button className="dropdown-item mobile-user-dropdown__item mobile-user-dropdown__item--danger" onClick={handleLogout}>
+                <button className="dropdown-item mobile-user-dropdown__item mobile-user-dropdown__item--danger" onClick={handleLogout} data-access-lock-allow>
                   <i className="ti ti-logout"></i>
                   Logout
                 </button>
@@ -611,3 +632,4 @@ export default function Topbar({
     </div>
   );
 }
+

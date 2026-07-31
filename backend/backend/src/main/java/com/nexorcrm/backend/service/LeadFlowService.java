@@ -8,6 +8,7 @@ import com.nexorcrm.backend.entity.BranchMaster;
 import com.nexorcrm.backend.entity.LeadFlowConfig;
 import com.nexorcrm.backend.entity.Role;
 import com.nexorcrm.backend.entity.User;
+import com.nexorcrm.backend.entity.UserGroup;
 import com.nexorcrm.backend.entity.LeadStatus;
 import com.nexorcrm.backend.repo.BranchMasterRepository;
 import com.nexorcrm.backend.repo.LeadFlowConfigRepository;
@@ -90,6 +91,65 @@ public class LeadFlowService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getRulesForActor(User actor) {
         return getFlowForActor(actor).getRules();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listFlows() {
+        LeadFlowConfig config = loadConfig();
+        Map<Long, String> groupNames = new HashMap<>();
+        for (UserGroup group : userGroupRepository.findAll()) {
+            groupNames.put(group.getId(), group.getName());
+        }
+
+        List<Map<String, Object>> result = new java.util.ArrayList<>();
+
+        List<Map<String, Object>> globalRules = parseRules(config.getRulesJson());
+        Map<String, Object> globalRow = new LinkedHashMap<>();
+        globalRow.put("scopeKey", GLOBAL_SCOPE_KEY);
+        globalRow.put("branchId", null);
+        globalRow.put("branchName", "Default (Global)");
+        globalRow.put("isGlobal", true);
+        globalRow.put("statusCount", globalRules.size());
+        globalRow.put("defaultGroupId", config.getDefaultGroupId());
+        globalRow.put("defaultGroupName", groupNames.get(config.getDefaultGroupId()));
+        globalRow.put("updatedBy", config.getUpdatedBy());
+        globalRow.put("updatedAt", config.getUpdatedAt());
+        result.add(globalRow);
+
+        for (Map.Entry<String, ScopedFlowState> entry : loadScopedFlows(config).entrySet()) {
+            String key = entry.getKey();
+            ScopedFlowState state = entry.getValue();
+            if (state == null || GLOBAL_SCOPE_KEY.equals(key)) continue;
+
+            Long branchId = null;
+            String branchName = key;
+            if (key.startsWith("branch:")) {
+                try {
+                    branchId = Long.parseLong(key.substring("branch:".length()));
+                } catch (NumberFormatException ignored) {
+                    branchId = null;
+                }
+                branchName = branchId != null
+                        ? branchMasterRepository.findByIdAndDeletedFalse(branchId)
+                                .map(BranchMaster::getName)
+                                .orElse("Branch #" + branchId)
+                        : key;
+            }
+
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("scopeKey", key);
+            row.put("branchId", branchId);
+            row.put("branchName", branchName);
+            row.put("isGlobal", false);
+            row.put("statusCount", state.getRules() == null ? 0 : state.getRules().size());
+            row.put("defaultGroupId", state.getDefaultGroupId());
+            row.put("defaultGroupName", groupNames.get(state.getDefaultGroupId()));
+            row.put("updatedBy", state.getUpdatedBy());
+            row.put("updatedAt", state.getUpdatedAt());
+            result.add(row);
+        }
+
+        return result;
     }
 
     @Transactional(readOnly = true)

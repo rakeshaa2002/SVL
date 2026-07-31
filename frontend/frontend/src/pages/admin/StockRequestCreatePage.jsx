@@ -191,6 +191,7 @@ export default function StockRequestCreatePage() {
         leadName: leadValue ? leadName : null,
         items: validRows,
         assignedTo: selectedAssignee || undefined,
+        requestedBy: user?.id || undefined,
       });
       showSuccess("Stock request created successfully");
       navigate("/stock-requests");

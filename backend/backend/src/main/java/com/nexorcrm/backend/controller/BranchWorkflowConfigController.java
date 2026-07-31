@@ -6,6 +6,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/branch-workflow-config")
 public class BranchWorkflowConfigController {
@@ -14,6 +16,12 @@ public class BranchWorkflowConfigController {
 
     public BranchWorkflowConfigController(BranchWorkflowConfigService service) {
         this.service = service;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER')")
+    public List<BranchWorkflowConfigResponse> listAll() {
+        return service.listAll();
     }
 
     @GetMapping("/{branchId}")

@@ -42,6 +42,9 @@ export default function StockRequestsPage() {
 
   // Search, Selection, Pagination & Actions
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [assignedFilter, setAssignedFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("ID Desc");
   const [selectedRequestIds, setSelectedRequestIds] = useState(new Set());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -102,9 +105,18 @@ export default function StockRequestsPage() {
       ]
         .filter((value) => value && String(value).trim())
         .map((value) => String(value).trim().toLowerCase());
+        
+      const requestedValues = [
+        request?.requestedBy,
+        request?.requested_by,
+      ]
+        .filter((value) => value !== undefined && value !== null && String(value).trim() !== "")
+        .map((value) => String(value));
+        
       return (
         assignedValues.includes(currentUserId) ||
-        assignedNames.some((name) => currentUserNames.includes(name))
+        assignedNames.some((name) => currentUserNames.includes(name)) ||
+        requestedValues.includes(currentUserId)
       );
     },
     [user?.id],
@@ -249,8 +261,33 @@ export default function StockRequestsPage() {
     };
   }, []);
 
+  const availableStatuses = useMemo(() => {
+    const set = new Set();
+    stockRequestFlowStatuses.forEach(s => s && set.add(s));
+    requests.forEach(r => r.status && set.add(r.status));
+    return Array.from(set);
+  }, [stockRequestFlowStatuses, requests]);
+
+  const availableAssignees = useMemo(() => {
+    const set = new Set();
+    requests.forEach(r => {
+      const name = r.assignedToName || r.assignedTo;
+      if (name && String(name).trim()) set.add(String(name).trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [requests]);
+
   const filteredRows = useMemo(() => {
-    let result = requests;
+    let result = [...requests];
+
+    if (statusFilter !== "All") {
+      result = result.filter((r) => r.status === statusFilter);
+    }
+
+    if (assignedFilter !== "All") {
+      result = result.filter((r) => (r.assignedToName || r.assignedTo) === assignedFilter);
+    }
+
     const q = search.toLowerCase().trim();
     if (q) {
       result = result.filter(
@@ -261,8 +298,18 @@ export default function StockRequestsPage() {
           (r.status || "").toLowerCase().includes(q)
       );
     }
+
+    if (sortBy === "ID Desc") {
+      result.sort((a, b) => Number(b.id) - Number(a.id));
+    } else if (sortBy === "ID Asc") {
+      result.sort((a, b) => Number(a.id) - Number(b.id));
+    } else if (sortBy === "Status") {
+      result.sort((a, b) => String(a.status || "").localeCompare(String(b.status || "")));
+    } else if (sortBy === "Requested By") {
+      result.sort((a, b) => String(a.requestedByName || a.requestedBy || "").localeCompare(String(b.requestedByName || b.requestedBy || "")));
+    }
     return result;
-  }, [requests, search]);
+  }, [requests, search, statusFilter, assignedFilter, sortBy]);
 
   // Pagination calculations
   const totalRows = filteredRows.length;
@@ -522,40 +569,138 @@ export default function StockRequestsPage() {
                 style={{ height: 42, borderRadius: 10, paddingLeft: 38, fontSize: "0.95rem" }}
                 value={search}
                 placeholder="Search requests..."
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               />
               <i className="ti ti-search position-absolute text-muted" style={{ left: 14, top: "50%", transform: "translateY(-50%)", fontSize: "1.1rem" }} />
             </div>
 
-            <div className="dropdown">
-              <button
-                className="btn btn-outline-export dropdown-toggle d-flex align-items-center gap-2"
-                type="button"
-                id="exportDropdown"
-                data-bs-toggle="dropdown"
-                aria-expanded="false"
-                style={{ height: 42, padding: "0 18px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem" }}
-              >
-                <i className="ti ti-download" style={{ fontSize: "1rem" }} />
-                Export
-              </button>
-              <ul className="dropdown-menu shadow border-0" aria-labelledby="exportDropdown">
-                <li>
-                  <button className="dropdown-item py-2 text-start" onClick={exportExcel}>
-                    Excel
-                  </button>
-                </li>
-                <li>
-                  <button className="dropdown-item py-2 text-start" onClick={exportCsv}>
-                    CSV
-                  </button>
-                </li>
-                <li>
-                  <button className="dropdown-item py-2 text-start" onClick={exportPdf}>
-                    PDF
-                  </button>
-                </li>
-              </ul>
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              {/* Status Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+                >
+                  <span className="text-muted">Status:</span>
+                  <span className="fw-semibold text-dark">{statusFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0" style={{ maxHeight: 250, overflowY: "auto" }}>
+                  <li>
+                    <button className={`dropdown-item ${statusFilter === "All" ? "active" : ""}`} onClick={() => { setStatusFilter("All"); setPage(1); }}>
+                      All Statuses
+                    </button>
+                  </li>
+                  {availableStatuses.map((st) => (
+                    <li key={st}>
+                      <button className={`dropdown-item ${statusFilter === st ? "active" : ""}`} onClick={() => { setStatusFilter(st); setPage(1); }}>
+                        {st}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Assigned To Filter */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+                >
+                  <span className="text-muted">Assigned:</span>
+                  <span className="fw-semibold text-dark">{assignedFilter}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0" style={{ maxHeight: 250, overflowY: "auto" }}>
+                  <li>
+                    <button className={`dropdown-item ${assignedFilter === "All" ? "active" : ""}`} onClick={() => { setAssignedFilter("All"); setPage(1); }}>
+                      All Assignees
+                    </button>
+                  </li>
+                  {availableAssignees.map((asg) => (
+                    <li key={asg}>
+                      <button className={`dropdown-item ${assignedFilter === asg ? "active" : ""}`} onClick={() => { setAssignedFilter(asg); setPage(1); }}>
+                        {asg}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Sort By */}
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+                >
+                  <span className="text-muted">Sort:</span>
+                  <span className="fw-semibold text-dark">{sortBy}</span>
+                </button>
+                <ul className="dropdown-menu shadow border-0">
+                  {["ID Desc", "ID Asc", "Status", "Requested By"].map((opt) => (
+                    <li key={opt}>
+                      <button className={`dropdown-item ${sortBy === opt ? "active" : ""}`} onClick={() => { setSortBy(opt); setPage(1); }}>
+                        {opt}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Reset Filters */}
+              {(statusFilter !== "All" || assignedFilter !== "All" || search !== "" || sortBy !== "ID Desc") && (
+                <button
+                  className="btn btn-light border d-flex align-items-center gap-1 text-danger"
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("All");
+                    setAssignedFilter("All");
+                    setSearch("");
+                    setSortBy("ID Desc");
+                    setPage(1);
+                  }}
+                  style={{ height: 42, padding: "0 14px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem" }}
+                  title="Reset Filters"
+                >
+                  <i className="ti ti-x" />
+                  Reset
+                </button>
+              )}
+
+              <div className="dropdown">
+                <button
+                  className="btn btn-outline-export dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  id="exportDropdown"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                  style={{ height: 42, padding: "0 18px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem" }}
+                >
+                  <i className="ti ti-download" style={{ fontSize: "1rem" }} />
+                  Export
+                </button>
+                <ul className="dropdown-menu shadow border-0" aria-labelledby="exportDropdown">
+                  <li>
+                    <button className="dropdown-item py-2 text-start" onClick={exportExcel}>
+                      Excel
+                    </button>
+                  </li>
+                  <li>
+                    <button className="dropdown-item py-2 text-start" onClick={exportCsv}>
+                      CSV
+                    </button>
+                  </li>
+                  <li>
+                    <button className="dropdown-item py-2 text-start" onClick={exportPdf}>
+                      PDF
+                    </button>
+                  </li>
+                </ul>
+              </div>
             </div>
           </div>
 

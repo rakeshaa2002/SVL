@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { createLeave, deleteLeave, getLeaves, updateLeave } from "../../api/leavesApi";
 import { getLeaveEligibility } from "../../api/leaveSettingsApi";
 import { extractApiErrorMessage } from "../../utils/errorMessage";
@@ -41,6 +41,13 @@ function formatDate(value) {
 
 export default function LeavesEmployeePage() {
   const { user: currentUser, loading: authLoading } = useAuth();
+  // Superseded by the consolidated "My Attendance" page (attendance + leaves + timesheets +
+  // shift, read-only). Keep this route alive (old links/Group Access grants) but funnel
+  // everyone straight through instead of maintaining two leaves UIs.
+  const navigate = useNavigate();
+  useEffect(() => {
+    navigate('/my-attendance', { replace: true });
+  }, [navigate]);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -303,6 +310,9 @@ export default function LeavesEmployeePage() {
       : null;
   };
 
+  return null;
+
+  // eslint-disable-next-line no-unreachable
   return (
     <>
       <div className="content">
@@ -411,8 +421,8 @@ export default function LeavesEmployeePage() {
                           </td>
                           <td>
                             <div className="action-icon d-inline-flex">
-                              <button type="button" className="btn btn-link p-0 me-2" onClick={() => openEdit(row)} aria-label="Edit leave">
-                                <i className="ti ti-edit"></i>
+                              <button type="button" className="btn btn-link p-0 me-2 d-inline-flex align-items-center justify-content-center gap-1" onClick={() => openEdit(row)} aria-label="Edit leave">
+                                <i className="ti ti-edit"></i><span>Edit</span>
                               </button>
                               <button type="button" className="btn btn-link p-0 text-danger" onClick={() => confirmDelete(row)} aria-label="Delete leave">
                                 <i className="ti ti-trash"></i>

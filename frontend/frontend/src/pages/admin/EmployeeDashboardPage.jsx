@@ -199,7 +199,6 @@ export default function EmployeeDashboardPage() {
           border-radius: 1rem;
           box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
           transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-          background: #ffffff;
           margin-bottom: 1.5rem;
         }
         .employee-dashboard-wrapper .dashboard-card:hover {

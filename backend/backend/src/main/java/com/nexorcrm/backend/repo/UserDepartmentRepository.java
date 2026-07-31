@@ -9,5 +9,7 @@ import java.util.List;
 @Repository
 public interface UserDepartmentRepository extends JpaRepository<UserDepartment, Long> {
     List<UserDepartment> findByBranchId(Long branchId);
+    List<UserDepartment> findByBranchIdOrderByIdAsc(Long branchId);
+    List<UserDepartment> findAllByOrderByIdAsc();
     List<UserDepartment> findAllByOrderByIdDesc();
 }

@@ -7,7 +7,21 @@ import { useEffect, useRef, useState } from "react";
  * @param {number} warningMs Time before timeout to show warning/start countdown (default 2 minutes)
  * @param {function} onTimeout Callback triggered when the total idle time is reached
  */
-export function useIdleTimer({ timeoutMs = 15 * 60 * 1000, warningMs = 2 * 60 * 1000, onTimeout, enabled = true }) {
+export function useIdleTimer({
+  timeoutMs: rawTimeoutMs = 15 * 60 * 1000,
+  warningMs: rawWarningMs = 2 * 60 * 1000,
+  onTimeout,
+  enabled = true,
+}) {
+  // Callers derive these from server-provided session settings, so a 0, negative,
+  // or non-numeric value must not be trusted into the scheduling maths below.
+  const timeoutMs =
+    Number.isFinite(rawTimeoutMs) && rawTimeoutMs > 0 ? rawTimeoutMs : 15 * 60 * 1000;
+  const warningMs =
+    Number.isFinite(rawWarningMs) && rawWarningMs > 0 && rawWarningMs < timeoutMs
+      ? rawWarningMs
+      : Math.min(2 * 60 * 1000, Math.floor(timeoutMs / 2));
+
   const [showWarning, setShowWarning] = useState(false);
   const [countdown, setCountdown] = useState(Math.floor(warningMs / 1000));
 
@@ -37,7 +51,11 @@ export function useIdleTimer({ timeoutMs = 15 * 60 * 1000, warningMs = 2 * 60 * 
       return;
     }
 
-    const warningTriggerDelay = timeoutMs - warningMs;
+    // A timeout shorter than the warning window yields a negative delay, which
+    // setTimeout treats as 0: the warning fires instantly, the countdown drains and
+    // logs the user straight out, and after signing back in it repeats — a logout
+    // loop that looks like the page refreshing by itself. Never schedule below 1s.
+    const warningTriggerDelay = Math.max(timeoutMs - warningMs, 1000);
 
     timeoutTimerRef.current = setTimeout(() => {
       setShowWarning(true);

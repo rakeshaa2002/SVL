@@ -96,6 +96,7 @@ public class BulkLeadItem {
     private Long duplicateOfLeadId;
     private String duplicateOfLeadRef;
     private String duplicateOfLeadName;
+    private String duplicateReason;
 
     public boolean isDuplicate() { return isDuplicate; }
     public void setDuplicate(boolean isDuplicate) { this.isDuplicate = isDuplicate; }
@@ -105,4 +106,6 @@ public class BulkLeadItem {
     public void setDuplicateOfLeadRef(String duplicateOfLeadRef) { this.duplicateOfLeadRef = duplicateOfLeadRef; }
     public String getDuplicateOfLeadName() { return duplicateOfLeadName; }
     public void setDuplicateOfLeadName(String duplicateOfLeadName) { this.duplicateOfLeadName = duplicateOfLeadName; }
+    public String getDuplicateReason() { return duplicateReason; }
+    public void setDuplicateReason(String duplicateReason) { this.duplicateReason = duplicateReason; }
 }

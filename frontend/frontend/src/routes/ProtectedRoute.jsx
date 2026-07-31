@@ -1,13 +1,14 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import PageLoader from "../components/common/PageLoader";
 
 export default function ProtectedRoute({ children, role }) {
   const { isAuthenticated, user, loading } = useAuth();
   const location = useLocation();
 
+  // Render nothing while the session restores rather than a full-page spinner —
+  // returning null (not the children) still prevents a premature /login redirect.
   if (loading) {
-    return <PageLoader />;
+    return null;
   }
 
   if (!isAuthenticated) {

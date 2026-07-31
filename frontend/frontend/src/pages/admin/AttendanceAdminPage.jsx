@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { createPortal } from "react-dom";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -8,6 +8,7 @@ import { getUsers } from '../../api/userAdminApi';
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import PageSizeSelector from "../../components/admin/PageSizeSelector";
 import { useToast } from '../../components/system/ToastProvider';
+import { useAuth } from '../../context/AuthContext';
 import "./LeadsPage.css";
 import "../../../public/assets/css/addModalShared.css";
 
@@ -45,10 +46,40 @@ function toDatetimeLocalString(dateString) {
 
 const AttendanceAdminPage = () => {
   const { showSuccess, showError } = useToast();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  // Backend restricts /api/attendance/admin to SUPER_ADMIN/ADMIN, so a group that's granted this
+  // page to a lower role (e.g. MANAGER/EMPLOYEE) would previously just see a silently-empty table
+  // (the fetch below swallows the resulting 403 into []). Guard client-side too, and send them
+  // somewhere that actually works for them instead.
+  const currentRole = String(user?.role || '').toUpperCase();
+  const isAdmin = currentRole === 'SUPER_ADMIN' || currentRole === 'ADMIN';
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  
+  // Date and filter states
+  const [dateRangeType, setDateRangeType] = useState('today');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [customFromDate, setCustomFromDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [customToDate, setCustomToDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
+  // Columns visibility state
+  const [visibleCols, setVisibleCols] = useState({
+    employee: true,
+    date: true,
+    checkInLoc: true,
+    checkOutLoc: true,
+    checkIn: true,
+    checkOut: true,
+    workTime: true,
+    status: true,
+    late: true,
+    overtime: true,
+    checkoutStatus: true
+  });
+  const toggleCol = (key) => setVisibleCols(prev => ({ ...prev, [key]: !prev[key] }));
 
   // Bulk operation and search states
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -75,11 +106,28 @@ const AttendanceAdminPage = () => {
   const [savingOverride, setSavingOverride] = useState(false);
 
   const loadData = useCallback(async () => {
+    if (!isAdmin) {
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setError('');
+
+      let fetchPromise;
+      if (dateRangeType === 'today') {
+        fetchPromise = attendanceApi.getAdminView(selectedDate);
+      } else if (dateRangeType === 'last_month') {
+        const to = new Date();
+        const from = new Date();
+        from.setMonth(from.getMonth() - 1);
+        fetchPromise = attendanceApi.getAdminRange(from.toISOString().split('T')[0], to.toISOString().split('T')[0]);
+      } else {
+        fetchPromise = attendanceApi.getAdminRange(customFromDate, customToDate);
+      }
+
       const [rec, uList] = await Promise.all([
-        attendanceApi.getAdminView(selectedDate).catch(() => []),
+        fetchPromise.catch(() => []),
         getUsers(0, 1000).catch(() => null)
       ]);
       setRecords(Array.isArray(rec) ? rec : []);
@@ -92,9 +140,15 @@ const AttendanceAdminPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedDate]);
+  }, [isAdmin, dateRangeType, selectedDate, customFromDate, customToDate]);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  useEffect(() => {
+    if (user && !isAdmin) {
+      navigate('/attendance-employee', { replace: true });
+    }
+  }, [user, isAdmin, navigate]);
 
   const presentCount = records.filter(r => ['CHECKED_IN', 'ON_BREAK', 'ON_LUNCH', 'CHECKED_OUT', 'AUTO_CHECKOUT'].includes(r.status)).length;
   const lateCount = records.filter(r => r.isLate).length;
@@ -105,7 +159,21 @@ const AttendanceAdminPage = () => {
     const name = (r.userName || `User ${r.userId}`).toLowerCase();
     const role = (r.userRole || '').toLowerCase();
     const q = searchQuery.toLowerCase();
-    return name.includes(q) || role.includes(q);
+    const matchesSearch = name.includes(q) || role.includes(q);
+    
+    let matchesStatus = true;
+    if (statusFilter === 'PRESENT') {
+        matchesStatus = ['CHECKED_IN', 'ON_BREAK', 'ON_LUNCH', 'CHECKED_OUT', 'AUTO_CHECKOUT'].includes(r.status);
+    } else if (statusFilter === 'ABSENT') {
+        matchesStatus = !r.checkInTime;
+    } else if (statusFilter === 'LATE') {
+        matchesStatus = r.isLate;
+    } else if (statusFilter === 'WFH') {
+        const loc = (r.checkInLocationName || '').toLowerCase();
+        matchesStatus = loc.includes('home') || loc.includes('wfh');
+    }
+
+    return matchesSearch && matchesStatus;
   });
 
   // Client side pagination
@@ -188,25 +256,36 @@ const AttendanceAdminPage = () => {
     const targetRows = selectedIds.size > 0
       ? records.filter(r => selectedIds.has(r.id))
       : records;
-    const headers = ["Employee", "Role", "Date", "Check In Location", "Check Out Location", "Check In", "Check Out", "Work Time", "Status", "Late", "Overtime", "Checkout Status"];
+    const headers = [];
+    if (visibleCols.employee) { headers.push("Employee"); headers.push("Role"); }
+    if (visibleCols.date) headers.push("Date");
+    if (visibleCols.checkInLoc) headers.push("Check In Location");
+    if (visibleCols.checkOutLoc) headers.push("Check Out Location");
+    if (visibleCols.checkIn) headers.push("Check In");
+    if (visibleCols.checkOut) headers.push("Check Out");
+    if (visibleCols.workTime) headers.push("Work Time");
+    if (visibleCols.status) headers.push("Status");
+    if (visibleCols.late) headers.push("Late");
+    if (visibleCols.overtime) headers.push("Overtime");
+    if (visibleCols.checkoutStatus) headers.push("Checkout Status");
+
     const escapeXml = (unsafe) => String(unsafe ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const headerHtml = `<tr>${headers.map(h => `<th>${escapeXml(h)}</th>`).join("")}</tr>`;
-    const rowsHtml = targetRows.map(r => `
-      <tr>
-        <td>${escapeXml(r.userName || `User ${r.userId}`)}</td>
-        <td>${escapeXml(r.userRole || '-')}</td>
-        <td>${escapeXml(fmtDate(r.attendanceDate))}</td>
-        <td>${escapeXml(r.checkInLocationName || '-')}</td>
-        <td>${escapeXml(r.checkOutLocationName || '-')}</td>
-        <td>${escapeXml(fmtTime(r.checkInTime))}</td>
-        <td>${escapeXml(fmtTime(r.checkOutTime))}</td>
-        <td>${escapeXml(r.netWorkMinutes ? fmtDuration(r.netWorkMinutes) : '-')}</td>
-        <td>${escapeXml(r.status)}</td>
-        <td>${escapeXml(r.isLate ? 'Yes' : 'No')}</td>
-        <td>${escapeXml(r.overtimeMinutes > 0 ? fmtDuration(r.overtimeMinutes) : '-')}</td>
-        <td>${escapeXml(r.isMissedCheckout ? 'Missed' : '-')}</td>
-      </tr>
-    `).join("");
+    const rowsHtml = targetRows.map(r => {
+      let tds = "";
+      if (visibleCols.employee) { tds += `<td>${escapeXml(r.userName || `User ${r.userId}`)}</td><td>${escapeXml(r.userRole || '-')}</td>`; }
+      if (visibleCols.date) tds += `<td>${escapeXml(fmtDate(r.attendanceDate))}</td>`;
+      if (visibleCols.checkInLoc) tds += `<td>${escapeXml(r.checkInLocationName || '-')}</td>`;
+      if (visibleCols.checkOutLoc) tds += `<td>${escapeXml(r.checkOutLocationName || '-')}</td>`;
+      if (visibleCols.checkIn) tds += `<td>${escapeXml(fmtTime(r.checkInTime))}</td>`;
+      if (visibleCols.checkOut) tds += `<td>${escapeXml(fmtTime(r.checkOutTime))}</td>`;
+      if (visibleCols.workTime) tds += `<td>${escapeXml(r.netWorkMinutes ? fmtDuration(r.netWorkMinutes) : '-')}</td>`;
+      if (visibleCols.status) tds += `<td>${escapeXml(r.status)}</td>`;
+      if (visibleCols.late) tds += `<td>${escapeXml(r.isLate ? 'Yes' : 'No')}</td>`;
+      if (visibleCols.overtime) tds += `<td>${escapeXml(r.overtimeMinutes > 0 ? fmtDuration(r.overtimeMinutes) : '-')}</td>`;
+      if (visibleCols.checkoutStatus) tds += `<td>${escapeXml(r.isMissedCheckout ? 'Missed' : '-')}</td>`;
+      return `<tr>${tds}</tr>`;
+    }).join("");
     const template = `<html><head><meta charset="UTF-8"/></head><body><table><thead>${headerHtml}</thead><tbody>${rowsHtml}</tbody></table></body></html>`;
     const blob = new Blob([template], { type: "application/vnd.ms-excel" });
     const url = URL.createObjectURL(blob);
@@ -220,23 +299,39 @@ const AttendanceAdminPage = () => {
     const targetRows = selectedIds.size > 0
       ? records.filter(r => selectedIds.has(r.id))
       : records;
-    const headers = ["Employee", "Role", "Date", "Check In Location", "Check Out Location", "Check In", "Check Out", "Work Time", "Status", "Late", "Overtime", "Checkout Status"];
+    const headers = [];
+    if (visibleCols.employee) { headers.push("Employee"); headers.push("Role"); }
+    if (visibleCols.date) headers.push("Date");
+    if (visibleCols.checkInLoc) headers.push("Check In Location");
+    if (visibleCols.checkOutLoc) headers.push("Check Out Location");
+    if (visibleCols.checkIn) headers.push("Check In");
+    if (visibleCols.checkOut) headers.push("Check Out");
+    if (visibleCols.workTime) headers.push("Work Time");
+    if (visibleCols.status) headers.push("Status");
+    if (visibleCols.late) headers.push("Late");
+    if (visibleCols.overtime) headers.push("Overtime");
+    if (visibleCols.checkoutStatus) headers.push("Checkout Status");
+
     const csvContent = [
       headers.join(","),
-      ...targetRows.map(r => [
-        `"${String(r.userName || `User ${r.userId}`).replace(/"/g, '""')}"`,
-        `"${String(r.userRole || '-').replace(/"/g, '""')}"`,
-        `"${fmtDate(r.attendanceDate)}"`,
-        `"${String(r.checkInLocationName || '-').replace(/"/g, '""')}"`,
-        `"${String(r.checkOutLocationName || '-').replace(/"/g, '""')}"`,
-        `"${fmtTime(r.checkInTime)}"`,
-        `"${fmtTime(r.checkOutTime)}"`,
-        `"${r.netWorkMinutes ? fmtDuration(r.netWorkMinutes) : '-'}"`,
-        `"${r.status || ''}"`,
-        `"${r.isLate ? 'Yes' : 'No'}"`,
-        `"${r.overtimeMinutes > 0 ? fmtDuration(r.overtimeMinutes) : '-'}"`,
-        `"${r.isMissedCheckout ? 'Missed' : '-'}"`
-      ].join(","))
+      ...targetRows.map(r => {
+        let row = [];
+        if (visibleCols.employee) {
+          row.push(`"${String(r.userName || `User ${r.userId}`).replace(/"/g, '""')}"`);
+          row.push(`"${String(r.userRole || '-').replace(/"/g, '""')}"`);
+        }
+        if (visibleCols.date) row.push(`"${fmtDate(r.attendanceDate)}"`);
+        if (visibleCols.checkInLoc) row.push(`"${String(r.checkInLocationName || '-').replace(/"/g, '""')}"`);
+        if (visibleCols.checkOutLoc) row.push(`"${String(r.checkOutLocationName || '-').replace(/"/g, '""')}"`);
+        if (visibleCols.checkIn) row.push(`"${fmtTime(r.checkInTime)}"`);
+        if (visibleCols.checkOut) row.push(`"${fmtTime(r.checkOutTime)}"`);
+        if (visibleCols.workTime) row.push(`"${r.netWorkMinutes ? fmtDuration(r.netWorkMinutes) : '-'}"`);
+        if (visibleCols.status) row.push(`"${r.status || ''}"`);
+        if (visibleCols.late) row.push(`"${r.isLate ? 'Yes' : 'No'}"`);
+        if (visibleCols.overtime) row.push(`"${r.overtimeMinutes > 0 ? fmtDuration(r.overtimeMinutes) : '-'}"`);
+        if (visibleCols.checkoutStatus) row.push(`"${r.isMissedCheckout ? 'Missed' : '-'}"`);
+        return row.join(",");
+      })
     ].join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -255,19 +350,38 @@ const AttendanceAdminPage = () => {
     doc.text("Attendance Records", 40, 40);
     doc.setFontSize(10);
     doc.text(`Generated: ${new Date().toLocaleString()}`, 40, 58);
-    const headers = [["Employee", "Role", "Date", "Check In", "Check Out", "Work Time", "Status", "Late"]];
-    const body = targetRows.map(r => [
-      r.userName || `User ${r.userId}`,
-      r.userRole || '-',
-      fmtDate(r.attendanceDate),
-      fmtTime(r.checkInTime),
-      fmtTime(r.checkOutTime),
-      r.netWorkMinutes ? fmtDuration(r.netWorkMinutes) : '-',
-      r.status || '',
-      r.isLate ? 'Yes' : 'No'
-    ]);
+    
+    const headers = [];
+    if (visibleCols.employee) { headers.push("Employee"); headers.push("Role"); }
+    if (visibleCols.date) headers.push("Date");
+    if (visibleCols.checkInLoc) headers.push("In Loc");
+    if (visibleCols.checkOutLoc) headers.push("Out Loc");
+    if (visibleCols.checkIn) headers.push("Check In");
+    if (visibleCols.checkOut) headers.push("Check Out");
+    if (visibleCols.workTime) headers.push("Work Time");
+    if (visibleCols.status) headers.push("Status");
+    if (visibleCols.late) headers.push("Late");
+    if (visibleCols.overtime) headers.push("Overtime");
+    if (visibleCols.checkoutStatus) headers.push("Checkout Status");
+
+    const body = targetRows.map(r => {
+      let row = [];
+      if (visibleCols.employee) { row.push(r.userName || `User ${r.userId}`); row.push(r.userRole || '-'); }
+      if (visibleCols.date) row.push(fmtDate(r.attendanceDate));
+      if (visibleCols.checkInLoc) row.push(r.checkInLocationName || '-');
+      if (visibleCols.checkOutLoc) row.push(r.checkOutLocationName || '-');
+      if (visibleCols.checkIn) row.push(fmtTime(r.checkInTime));
+      if (visibleCols.checkOut) row.push(fmtTime(r.checkOutTime));
+      if (visibleCols.workTime) row.push(r.netWorkMinutes ? fmtDuration(r.netWorkMinutes) : '-');
+      if (visibleCols.status) row.push(r.status || '');
+      if (visibleCols.late) row.push(r.isLate ? 'Yes' : 'No');
+      if (visibleCols.overtime) row.push(r.overtimeMinutes > 0 ? fmtDuration(r.overtimeMinutes) : '-');
+      if (visibleCols.checkoutStatus) row.push(r.isMissedCheckout ? 'Missed' : '-');
+      return row;
+    });
+
     autoTable(doc, {
-      head: headers,
+      head: [headers],
       body,
       startY: 72,
       styles: { fontSize: 8, cellPadding: 4 },
@@ -276,6 +390,10 @@ const AttendanceAdminPage = () => {
     });
     doc.save(`attendance-admin-${Date.now()}.pdf`);
   };
+
+  if (user && !isAdmin) {
+    return null;
+  }
 
   return (
     <>
@@ -367,13 +485,53 @@ const AttendanceAdminPage = () => {
         <div className="card border-0 shadow-sm mb-4 bg-white" style={{ borderRadius: 10 }}>
           <div className="card-body">
             <div className="row g-3 align-items-end">
-              <div className="col-md-8">
-                <label className="form-label fw-semibold text-secondary">Select Date</label>
-                <input type="date" className="form-control" style={{ borderRadius: 8 }} value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
+              <div className="col-md-3">
+                <label className="form-label fw-semibold text-secondary">Date Range</label>
+                <select className="form-select" style={{ borderRadius: 8 }} value={dateRangeType} onChange={(e) => setDateRangeType(e.target.value)}>
+                   <option value="today">Today</option>
+                   <option value="last_month">Last 1 Month</option>
+                   <option value="custom">Custom Date Range</option>
+                </select>
               </div>
-              <div className="col-md-4">
+              
+              {dateRangeType === 'today' && (
+                <div className="col-md-4">
+                  <label className="form-label fw-semibold text-secondary">Select Date</label>
+                  <input type="date" className="form-control" style={{ borderRadius: 8 }} value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
+                </div>
+              )}
+              
+              {dateRangeType === 'custom' && (
+                <>
+                  <div className="col-md-2">
+                    <label className="form-label fw-semibold text-secondary">From</label>
+                    <input type="date" className="form-control" style={{ borderRadius: 8 }} value={customFromDate} onChange={(e) => setCustomFromDate(e.target.value)} />
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label fw-semibold text-secondary">To</label>
+                    <input type="date" className="form-control" style={{ borderRadius: 8 }} value={customToDate} onChange={(e) => setCustomToDate(e.target.value)} />
+                  </div>
+                </>
+              )}
+              
+              {dateRangeType === 'last_month' && (
+                <div className="col-md-4"></div>
+              )}
+
+              <div className="col-md-2">
+                <label className="form-label fw-semibold text-secondary">Status</label>
+                <select className="form-select" style={{ borderRadius: 8 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                   <option value="ALL">All</option>
+                   <option value="PRESENT">Present</option>
+                   <option value="ABSENT">Absent</option>
+                   <option value="LATE">Late Arrivals</option>
+                   <option value="WFH">WFH</option>
+                </select>
+              </div>
+
+              <div className="col-md-3">
                 <button className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2" style={{ height: 38, borderRadius: 8 }} onClick={loadData} disabled={loading}>
-                  {loading ? <LoadingSpinner size="sm" className="me-0" label="Loading records" /> : <i className="ti ti-search"></i>}
+                  {loading ? <LoadingSpinner size="sm" className="me-0" label="Loading" /> : <i className="ti ti-search"></i>}
                   Load Records
                 </button>
               </div>
@@ -382,7 +540,7 @@ const AttendanceAdminPage = () => {
         </div>
 
         {/* Main List Table Card */}
-        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
           {/* Table Controls Bar */}
           <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
             <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 350 }}>
@@ -412,6 +570,39 @@ const AttendanceAdminPage = () => {
               >
                 <i className="ti ti-plus" /> Allow Late Check-In
               </button>
+              
+              <div className="dropdown">
+                <button
+                  className="btn btn-white border d-flex align-items-center gap-2 dropdown-toggle"
+                  type="button"
+                  id="columnsDropdown"
+                  data-bs-toggle="dropdown"
+                  data-bs-auto-close="outside"
+                  aria-expanded="false"
+                  style={{ height: 38, borderRadius: 8, fontSize: "0.85rem" }}
+                >
+                  <i className="ti ti-columns" /> Columns
+                </button>
+                <ul className="dropdown-menu shadow border-0 p-2" aria-labelledby="columnsDropdown" style={{ minWidth: '200px' }}>
+                  {Object.keys(visibleCols).map(key => (
+                    <li key={key}>
+                      <div className="form-check">
+                        <input
+                          className="form-check-input"
+                          type="checkbox"
+                          id={`col-${key}`}
+                          checked={visibleCols[key]}
+                          onChange={() => toggleCol(key)}
+                        />
+                        <label className="form-check-label text-capitalize" htmlFor={`col-${key}`}>
+                          {key.replace(/([A-Z])/g, ' $1').trim()}
+                        </label>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
               <div className="dropdown">
                 <button
                   className="btn btn-white border d-flex align-items-center gap-2 dropdown-toggle"
@@ -447,17 +638,17 @@ const AttendanceAdminPage = () => {
                         onChange={(e) => handleSelectAll(e.target.checked)}
                       />
                     </th>
-                    <th>Employee</th>
-                    <th>Date</th>
-                    <th>Check In Location</th>
-                    <th>Check Out Location</th>
-                    <th>Check In</th>
-                    <th>Check Out</th>
-                    <th>Work Time</th>
-                    <th>Status</th>
-                    <th>Late?</th>
-                    <th>Overtime</th>
-                    <th>Checkout Status</th>
+                    {visibleCols.employee && <th>Employee</th>}
+                    {visibleCols.date && <th>Date</th>}
+                    {visibleCols.checkInLoc && <th>Check In Location</th>}
+                    {visibleCols.checkOutLoc && <th>Check Out Location</th>}
+                    {visibleCols.checkIn && <th>Check In</th>}
+                    {visibleCols.checkOut && <th>Check Out</th>}
+                    {visibleCols.workTime && <th>Work Time</th>}
+                    {visibleCols.status && <th>Status</th>}
+                    {visibleCols.late && <th>Late?</th>}
+                    {visibleCols.overtime && <th>Overtime</th>}
+                    {visibleCols.checkoutStatus && <th>Checkout Status</th>}
                     <th style={{ width: 80 }} className="text-end">Action</th>
                   </tr>
                 </thead>
@@ -475,6 +666,7 @@ const AttendanceAdminPage = () => {
                             onChange={(e) => handleSelectRow(r.id, e.target.checked)}
                           />
                         </td>
+                        {visibleCols.employee && (
                         <td>
                           <div>
                             <span className="fw-bold text-dark">{r.userName || `User ${r.userId}`}</span>
@@ -482,16 +674,20 @@ const AttendanceAdminPage = () => {
                             <small className="text-muted">{r.userRole || '-'}</small>
                           </div>
                         </td>
-                        <td className="small text-dark fw-medium">{fmtDate(r.attendanceDate)}</td>
-                        <td><small className="text-muted">{r.checkInLocationName || '-'}</small></td>
-                        <td><small className="text-muted">{r.checkOutLocationName || '-'}</small></td>
-                        <td className="small text-dark fw-medium">{fmtTime(r.checkInTime)}</td>
-                        <td className="small text-dark fw-medium">{fmtTime(r.checkOutTime)}</td>
+                        )}
+                        {visibleCols.date && <td className="small text-dark fw-medium">{fmtDate(r.attendanceDate)}</td>}
+                        {visibleCols.checkInLoc && <td><small className="text-muted">{r.checkInLocationName || '-'}</small></td>}
+                        {visibleCols.checkOutLoc && <td><small className="text-muted">{r.checkOutLocationName || '-'}</small></td>}
+                        {visibleCols.checkIn && <td className="small text-dark fw-medium">{fmtTime(r.checkInTime)}</td>}
+                        {visibleCols.checkOut && <td className="small text-dark fw-medium">{fmtTime(r.checkOutTime)}</td>}
+                        {visibleCols.workTime && (
                         <td>
                           <span className="badge bg-primary-transparent text-primary" style={{ borderRadius: 6, fontSize: "0.75rem", padding: "6px 12px" }}>
                             {r.netWorkMinutes ? fmtDuration(r.netWorkMinutes) : '-'}
                           </span>
                         </td>
+                        )}
+                        {visibleCols.status && (
                         <td>
                           {r.status === 'CHECKED_IN' ? (
                             <span className="badge bg-info-transparent text-info" style={{ borderRadius: 6, fontSize: "0.75rem", padding: "6px 12px" }}>
@@ -519,6 +715,8 @@ const AttendanceAdminPage = () => {
                             </span>
                           )}
                         </td>
+                        )}
+                        {visibleCols.late && (
                         <td>
                           {r.isLate ? (
                             <span className="badge bg-danger-transparent text-danger" style={{ borderRadius: 6, fontSize: "0.75rem", padding: "6px 12px" }}>
@@ -530,6 +728,8 @@ const AttendanceAdminPage = () => {
                             </span>
                           )}
                         </td>
+                        )}
+                        {visibleCols.overtime && (
                         <td>
                           {r.overtimeMinutes > 0 ? (
                             <span className="badge bg-warning-transparent text-warning" style={{ borderRadius: 6, fontSize: "0.75rem", padding: "6px 12px" }}>
@@ -539,6 +739,8 @@ const AttendanceAdminPage = () => {
                             <span className="text-muted small">0m</span>
                           )}
                         </td>
+                        )}
+                        {visibleCols.checkoutStatus && (
                         <td>
                           {r.isMissedCheckout && r.status === 'AUTO_CHECKOUT' ? (
                             <span className="badge bg-warning-transparent text-warning" style={{ borderRadius: 6, fontSize: "0.75rem", padding: "6px 12px" }}>
@@ -550,6 +752,7 @@ const AttendanceAdminPage = () => {
                             </span>
                           ) : '-'}
                         </td>
+                        )}
                         <td className="text-end">
                           <div className="dropdown">
                             <button className="btn btn-light btn-sm btn-icon" data-bs-toggle="dropdown" aria-expanded="false">

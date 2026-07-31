@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface TimesheetRepository extends JpaRepository<Timesheet, Long> {
     List<Timesheet> findByDeletedFalseOrderByIdDesc();
+    List<Timesheet> findByEmployeeIdAndDeletedFalseOrderByIdDesc(Long employeeId);
 }

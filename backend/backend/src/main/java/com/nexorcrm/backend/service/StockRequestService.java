@@ -57,6 +57,7 @@ public class StockRequestService {
     private final UserRepository userRepository;
     private final StockRequestChatThreadRepository threadRepository;
     private final StockRequestChatMessageRepository messageRepository;
+    private final SystemNotificationService notificationService;
     private final ConcurrentMap<Long, String> userNameCache = new ConcurrentHashMap<>();
 
     @Value("${app.upload-dir:uploads}")
@@ -70,7 +71,8 @@ public class StockRequestService {
                                UserGroupMemberRepository userGroupMemberRepository,
                                UserRepository userRepository,
                                StockRequestChatThreadRepository threadRepository,
-                               StockRequestChatMessageRepository messageRepository) {
+                               StockRequestChatMessageRepository messageRepository,
+                               SystemNotificationService notificationService) {
         this.repo = repo;
         this.logRepository = logRepository;
         this.leadRepository = leadRepository;
@@ -80,6 +82,7 @@ public class StockRequestService {
         this.userRepository = userRepository;
         this.threadRepository = threadRepository;
         this.messageRepository = messageRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -154,8 +157,14 @@ public class StockRequestService {
         if (leadOwner != null) {
             r.setRequestedBy(leadOwner);
         } else {
-            // fall back to whatever the client sent (should rarely occur)
-            r.setRequestedBy(req.getRequestedBy());
+            Long fallbackRequester = req.getRequestedBy();
+            if (fallbackRequester == null && actor != null) {
+                User resolvedActor = resolveActor(actor);
+                if (resolvedActor != null) {
+                    fallbackRequester = resolvedActor.getId();
+                }
+            }
+            r.setRequestedBy(fallbackRequester);
         }
         
         // if caller provided an explicit assignee, honour it; otherwise
@@ -188,6 +197,9 @@ public class StockRequestService {
             lead.setStatus("Stock Request");
             leadRepository.save(lead);
         }
+        if (r.getAssignedTo() != null) {
+            notificationService.createNotification(r.getAssignedTo(), "Stock Request Assigned", "New stock request assigned to you.", "/stock-requests");
+        }
         return toResponse(r);
     }
 
@@ -216,6 +228,9 @@ public class StockRequestService {
         r = repo.save(r);
         // basic logging: record any status, assignee, vendor or value change
         saveLog(r, "Updated", actor);
+        if (r.getRequestedBy() != null) {
+            notificationService.createNotification(r.getRequestedBy(), "Stock Request Updated", "Stock request status updated to: " + r.getStatus(), "/stock-requests");
+        }
         return toResponse(r);
     }
 

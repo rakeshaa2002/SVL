@@ -199,7 +199,7 @@ export default function BudgetsPage() {
         </div>
 
         {/* Table card */}
-        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+        <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
           {/* Controls bar */}
           <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
             <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 350 }}>

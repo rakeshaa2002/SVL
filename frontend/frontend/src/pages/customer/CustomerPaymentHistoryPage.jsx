@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getSalesOrders, getPaymentsForOrder } from "../../api/leadsApi";
+import { getCustomerPayments } from "../../api/customerApi";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 
 export default function CustomerPaymentHistoryPage() {
@@ -13,11 +13,8 @@ export default function CustomerPaymentHistoryPage() {
   const loadPaymentHistory = async () => {
     setLoading(true);
     try {
-      const orders = await getSalesOrders();
-      if (orders.length > 0) {
-        const payList = await getPaymentsForOrder(orders[0].id);
-        setPayments(payList);
-      }
+      const allPayments = await getCustomerPayments();
+      setPayments(allPayments);
     } catch (e) {
       console.error(e);
     } finally {
@@ -34,32 +31,34 @@ export default function CustomerPaymentHistoryPage() {
         <h4 className="mb-0 fw-bold">Payment Transaction History</h4>
       </div>
       <div className="card-body">
-        <table className="table table-hover align-middle">
-          <thead>
-            <tr>
-              <th>Submitted Date</th>
-              <th>Method</th>
-              <th>Amount</th>
-              <th>Reference No</th>
-              <th>Verification Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payments.map((p) => (
-              <tr key={p.id}>
-                <td>{new Date(p.createdAt).toLocaleDateString()}</td>
-                <td>{p.paymentMethod}</td>
-                <td>₹{p.amount}</td>
-                <td>{p.referenceNo}</td>
-                <td>
-                  <span className={`badge ${p.status === 'VERIFIED' ? 'bg-success' : p.status === 'REJECTED' ? 'bg-danger' : 'bg-warning'}`}>
-                    {p.status}
-                  </span>
-                </td>
+        <div className="table-responsive">
+          <table className="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Submitted Date</th>
+                <th>Method</th>
+                <th>Amount</th>
+                <th>Reference No</th>
+                <th>Verification Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {payments.map((p) => (
+                <tr key={p.id}>
+                  <td>{new Date(p.createdAt).toLocaleDateString()}</td>
+                  <td>{p.paymentMethod}</td>
+                  <td>₹{p.amount?.toLocaleString()}</td>
+                  <td>{p.referenceNo}</td>
+                  <td>
+                    <span className={`badge ${p.status === 'VERIFIED' ? 'bg-success' : p.status === 'REJECTED' ? 'bg-danger' : 'bg-warning'}`}>
+                      {p.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

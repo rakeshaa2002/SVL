@@ -13,5 +13,9 @@ public interface DealRepository extends JpaRepository<Deal, Long> {
     Optional<Deal> findFirstBySourceLeadIdOrderByIdDesc(Long sourceLeadId);
     List<Deal> findByDeletedFalseAndDesignAssignedToUserIdIsNotNullOrderByConvertedAtDesc();
     List<Deal> findByDeletedFalseAndProductionAssignedToUserIdIsNotNullOrderByConvertedAtDesc();
+    List<Deal> findByDeletedFalseAndDeliveryAssignedToUserIdIsNotNullOrderByConvertedAtDesc();
     List<Deal> findByDeletedFalseAndStatusIgnoreCaseOrderByConvertedAtDesc(String status);
+
+    @org.springframework.data.jpa.repository.Query("SELECT d.sourceLeadId FROM Deal d WHERE d.deleted = false AND (d.ownerUserId = :userId OR d.designAssignedToUserId = :userId OR d.productionAssignedToUserId = :userId OR d.deliveryAssignedToUserId = :userId)")
+    java.util.Set<Long> findSourceLeadIdsByUserAccess(@org.springframework.data.repository.query.Param("userId") Long userId);
 }

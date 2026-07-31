@@ -43,6 +43,8 @@ export default function EmployeeVerificationPage() {
   const [fieldRemarks, setFieldRemarks] = useState({});
   const [docDecisions, setDocDecisions] = useState({});
   const [docRemarks, setDocRemarks] = useState({});
+  const [selectedFieldKeys, setSelectedFieldKeys] = useState(new Set());
+  const [bulkFieldRemarks, setBulkFieldRemarks] = useState("");
   const [lastLink, setLastLink] = useState(null);
   const [docPreviewOpen, setDocPreviewOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
@@ -79,6 +81,48 @@ export default function EmployeeVerificationPage() {
 
   const isVerifiedProfile = String(data?.profileStatus || "").toUpperCase() === "VERIFIED";
   const canVerifyProfile = !isVerifiedProfile && hasNonApproved;
+
+  const visibleFieldKeys = useMemo(
+    () => (Array.isArray(data?.fields) ? data.fields : [])
+      .filter((f) => f?.fieldKey !== "COUNTRY_CODE")
+      .map((f) => f.fieldKey),
+    [data],
+  );
+  const allFieldsSelected = visibleFieldKeys.length > 0 && visibleFieldKeys.every((k) => selectedFieldKeys.has(k));
+
+  function toggleFieldSelection(fieldKey) {
+    setSelectedFieldKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(fieldKey)) next.delete(fieldKey);
+      else next.add(fieldKey);
+      return next;
+    });
+  }
+
+  function toggleSelectAllFields() {
+    setSelectedFieldKeys(allFieldsSelected ? new Set() : new Set(visibleFieldKeys));
+  }
+
+  function applyBulkFieldDecision(decision) {
+    if (selectedFieldKeys.size === 0) return;
+    setFieldDecisions((prev) => {
+      const next = { ...prev };
+      selectedFieldKeys.forEach((key) => {
+        if (decision) next[key] = decision;
+        else delete next[key];
+      });
+      return next;
+    });
+    if (decision === "REJECT") {
+      setFieldRemarks((prev) => {
+        const next = { ...prev };
+        selectedFieldKeys.forEach((key) => {
+          next[key] = bulkFieldRemarks;
+        });
+        return next;
+      });
+    }
+  }
 
   async function handleSave() {
     const countryCodeDecision = fieldDecisions.PHONE;
@@ -123,6 +167,8 @@ export default function EmployeeVerificationPage() {
       setFieldRemarks({});
       setDocDecisions({});
       setDocRemarks({});
+      setSelectedFieldKeys(new Set());
+      setBulkFieldRemarks("");
       showSuccess("Verification updated");
     } catch (e) {
       showError(extractApiErrorMessage(e, "Failed to save verification"));
@@ -322,14 +368,44 @@ export default function EmployeeVerificationPage() {
             </div>
 
                 <div className="card mb-3">
-                  <div className="card-header">
+                  <div className="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <h5 className="card-title mb-0">Scalar Fields</h5>
+                    {selectedFieldKeys.size > 0 ? (
+                      <div className="d-flex align-items-center gap-2 flex-wrap">
+                        <span className="text-muted small">{selectedFieldKeys.size} selected</span>
+                        <input
+                          className="form-control form-control-sm"
+                          style={{ width: 220 }}
+                          placeholder="Remarks for rejected fields"
+                          value={bulkFieldRemarks}
+                          onChange={(e) => setBulkFieldRemarks(e.target.value)}
+                        />
+                        <button type="button" className="btn btn-sm btn-success" onClick={() => applyBulkFieldDecision("APPROVE")}>
+                          Approve Selected
+                        </button>
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => applyBulkFieldDecision("REJECT")}>
+                          Reject Selected
+                        </button>
+                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => applyBulkFieldDecision(null)}>
+                          Clear Selected
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                   <div className="card-body p-0">
-                    <div className="table-responsive">
-                      <table className="table mb-0">
+                    <div className="table-responsive" style={{ overflowX: 'auto' }}>
+                      <table className="table mb-0" style={{ whiteSpace: 'nowrap', minWidth: '800px' }}>
                         <thead>
                           <tr>
+                            <th style={{ width: 44 }}>#</th>
+                            <th style={{ width: 36 }}>
+                              <input
+                                type="checkbox"
+                                checked={allFieldsSelected}
+                                onChange={toggleSelectAllFields}
+                                aria-label="Select all fields"
+                              />
+                            </th>
                             <th>Field</th>
                             <th>Value</th>
                             <th>Status</th>
@@ -343,13 +419,22 @@ export default function EmployeeVerificationPage() {
                             const country = fields.find((x) => x?.fieldKey === "COUNTRY_CODE")?.valuePreview || defaultCountryOption.value;
                             return fields
                               .filter((f) => f?.fieldKey !== "COUNTRY_CODE")
-                              .map((f) => {
+                              .map((f, index) => {
                                 const isPhone = f.fieldKey === "PHONE";
                                 const combinedValue = isPhone
                                   ? `${String(country || "").trim()} ${String(f.valuePreview || "").trim()}`.trim()
                                   : (f.valuePreview || "-");
                                 return (
                             <tr key={f.fieldKey}>
+                              <td>{index + 1}</td>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFieldKeys.has(f.fieldKey)}
+                                  onChange={() => toggleFieldSelection(f.fieldKey)}
+                                  aria-label={`Select ${FIELD_LABELS[f.fieldKey] || f.fieldKey}`}
+                                />
+                              </td>
                               <td>{FIELD_LABELS[f.fieldKey] || f.fieldKey}</td>
                               <td className="text-muted">{combinedValue || "-"}</td>
                               <td>
@@ -412,7 +497,7 @@ export default function EmployeeVerificationPage() {
                           })()}
                           {((data?.fields || []).filter((f) => f?.fieldKey !== "COUNTRY_CODE")).length === 0 ? (
                             <tr>
-                              <td colSpan="5" className="text-center py-4 text-muted">
+                              <td colSpan="7" className="text-center py-4 text-muted">
                                 No scalar fields configured
                               </td>
                             </tr>
@@ -428,8 +513,8 @@ export default function EmployeeVerificationPage() {
                     <h5 className="card-title mb-0">Uploaded Documents</h5>
                   </div>
                   <div className="card-body p-0">
-                    <div className="table-responsive">
-                      <table className="table mb-0">
+                    <div className="table-responsive" style={{ overflowX: 'auto' }}>
+                      <table className="table mb-0" style={{ whiteSpace: 'nowrap', minWidth: '800px' }}>
                         <thead>
                           <tr>
                             <th>Type</th>

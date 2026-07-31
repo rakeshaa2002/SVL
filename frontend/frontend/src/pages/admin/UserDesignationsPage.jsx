@@ -113,7 +113,7 @@ export default function UserDesignationsPage() {
   }, [form.branchId]);
 
   const orderedRows = useMemo(
-    () => [...rows].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""))),
+    () => [...rows].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)),
     [rows],
   );
 
@@ -406,9 +406,9 @@ export default function UserDesignationsPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredRows.map((row) => (
+                    filteredRows.map((row, index) => (
                       <tr key={row.id}>
-                        <td>{row.id}</td>
+                        <td>{index + 1}</td>
                         <td>{row.name || "-"}</td>
                         <td>{row.userDepartment?.name || "-"}</td>
                         <td>{row.userDepartment?.branch?.name || "-"}</td>
@@ -416,11 +416,11 @@ export default function UserDesignationsPage() {
                           <div className="action-icon d-inline-flex">
                             <button
                               type="button"
-                              className="btn btn-link p-0 me-2"
+                              className="btn btn-link p-0 me-2 d-inline-flex align-items-center justify-content-center gap-1"
                               onClick={() => openEdit(row)}
                               aria-label="Edit user designation"
                             >
-                              <i className="ti ti-edit"></i>
+                              <i className="ti ti-edit"></i><span>Edit</span>
                             </button>
                             <button
                               type="button"

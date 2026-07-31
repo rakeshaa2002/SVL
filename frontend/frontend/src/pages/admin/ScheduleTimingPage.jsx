@@ -395,20 +395,19 @@ const ScheduleTimingPage = () => {
               <div className="row g-4">
                 {/* Shift List - Full Width */}
                 <div className="col-12">
-                  <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+                  <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
                     {/* Controls Bar */}
                     <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
-                      <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 250 }}>
-                        <div className="input-group">
-                          <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted" /></span>
-                          <input
-                            type="text"
-                            className="form-control border-start-0"
-                            placeholder="Search shifts..."
-                            value={searchQueryShifts}
-                            onChange={(e) => { setSearchQueryShifts(e.target.value); setPageShifts(1); }}
-                          />
-                        </div>
+                      <div className="position-relative flex-grow-1" style={{ maxWidth: 250 }}>
+                        <input
+                          type="text"
+                          className="form-control"
+                          style={{ height: 38, borderRadius: 8, paddingLeft: 36, fontSize: "0.9rem", backgroundColor: "#fff" }}
+                          placeholder="Search shifts..."
+                          value={searchQueryShifts}
+                          onChange={(e) => { setSearchQueryShifts(e.target.value); setPageShifts(1); }}
+                        />
+                        <i className="ti ti-search position-absolute text-muted" style={{ left: 12, top: "50%", transform: "translateY(-50%)", fontSize: "1rem", pointerEvents: "none" }} />
                       </div>
                       <div className="d-flex gap-2">
                         <button className="btn btn-primary d-flex align-items-center gap-1" onClick={() => {
@@ -541,20 +540,19 @@ const ScheduleTimingPage = () => {
               <div className="row g-4">
                 {/* Location List - Full Width */}
                 <div className="col-12">
-                  <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+                  <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
                     {/* Controls Bar */}
                     <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
-                      <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 250 }}>
-                        <div className="input-group">
-                          <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted" /></span>
-                          <input
-                            type="text"
-                            className="form-control border-start-0"
-                            placeholder="Search locations..."
-                            value={searchQueryLocations}
-                            onChange={(e) => { setSearchQueryLocations(e.target.value); setPageLocations(1); }}
-                          />
-                        </div>
+                      <div className="position-relative flex-grow-1" style={{ maxWidth: 250 }}>
+                        <input
+                          type="text"
+                          className="form-control"
+                          style={{ height: 38, borderRadius: 8, paddingLeft: 36, fontSize: "0.9rem", backgroundColor: "#fff" }}
+                          placeholder="Search locations..."
+                          value={searchQueryLocations}
+                          onChange={(e) => { setSearchQueryLocations(e.target.value); setPageLocations(1); }}
+                        />
+                        <i className="ti ti-search position-absolute text-muted" style={{ left: 12, top: "50%", transform: "translateY(-50%)", fontSize: "1rem", pointerEvents: "none" }} />
                       </div>
                       <div className="d-flex gap-2">
                         <button className="btn btn-primary d-flex align-items-center gap-1" onClick={() => {

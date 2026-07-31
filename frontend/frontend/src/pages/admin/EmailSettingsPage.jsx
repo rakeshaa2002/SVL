@@ -356,12 +356,12 @@ export default function EmailSettingsPage() {
                       <span className="text-truncate" style={{ maxWidth: "200px" }}>{email}</span>
                       <button
                         type="button"
-                        className="btn p-0 border-0 text-primary d-flex align-items-center justify-content-center"
+                        className="btn p-0 border-0 text-primary d-flex align-items-center justify-content-center d-inline-flex gap-1"
                         onClick={() => editCc(index)}
                         title="Edit"
-                        style={{ background: "none", fontSize: "0.9rem" }}
+                        style={{ padding: "0 10px",  background: "none", fontSize: "0.9rem" }}
                       >
-                        <i className="ti ti-edit"></i>
+                        <i className="ti ti-edit"></i><span>Edit</span>
                       </button>
                       <button
                         type="button"
@@ -413,12 +413,12 @@ export default function EmailSettingsPage() {
                       <span className="text-truncate" style={{ maxWidth: "200px" }}>{email}</span>
                       <button
                         type="button"
-                        className="btn p-0 border-0 text-primary d-flex align-items-center justify-content-center"
+                        className="btn p-0 border-0 text-primary d-flex align-items-center justify-content-center d-inline-flex gap-1"
                         onClick={() => editBcc(index)}
                         title="Edit"
-                        style={{ background: "none", fontSize: "0.9rem" }}
+                        style={{ padding: "0 10px",  background: "none", fontSize: "0.9rem" }}
                       >
-                        <i className="ti ti-edit"></i>
+                        <i className="ti ti-edit"></i><span>Edit</span>
                       </button>
                       <button
                         type="button"

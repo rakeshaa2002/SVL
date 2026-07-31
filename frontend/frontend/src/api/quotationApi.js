@@ -83,23 +83,26 @@ export async function markQuotationSent(id, sendEmail = false, file = null) {
   return response.data;
 }
 
-export async function markQuotationNegotiating(id, notes) {
+export async function markQuotationNegotiating(id, notes, paidAmount) {
   const response = await api.post(`/api/quotations/${normalizeId(id)}/mark-negotiating`, {
     notes: notes || "",
+    paidAmount: paidAmount || 0,
   });
   return response.data;
 }
 
-export async function markQuotationRejected(id, notes) {
+export async function markQuotationRejected(id, notes, paidAmount) {
   const response = await api.post(`/api/quotations/${normalizeId(id)}/mark-rejected`, {
     notes: notes || "",
+    paidAmount: paidAmount || 0,
   });
   return response.data;
 }
 
-export async function markQuotationAccepted(id, notes) {
+export async function markQuotationAccepted(id, notes, paidAmount) {
   const response = await api.post(`/api/quotations/${normalizeId(id)}/mark-accepted`, {
     notes: notes || "",
+    paidAmount: paidAmount || 0,
   });
   return response.data;
 }

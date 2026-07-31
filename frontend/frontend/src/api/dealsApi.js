@@ -79,8 +79,13 @@ export async function getDeliveryRequests() {
   return Array.isArray(response?.data) ? response.data : []
 }
 
-export async function markDelivered(dealId) {
-  const response = await api.patch(`/api/v1/deals/${dealId}/mark-delivered`)
+export async function markDelivered(dealId, force = false) {
+  const response = await api.patch(`/api/v1/deals/${dealId}/mark-delivered?force=${force}`)
+  return response?.data || null
+}
+
+export async function updateDeliveryStatus(dealId, status) {
+  const response = await api.patch(`/api/v1/deals/${dealId}/delivery-status`, { status })
   return response?.data || null
 }
 

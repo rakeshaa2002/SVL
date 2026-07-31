@@ -48,6 +48,9 @@ export default function ShiftAssignmentPage() {
   /* table and bulk state */
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [searchQuery, setSearchQuery] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("All");
+  const [shiftStatusFilter, setShiftStatusFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("Ascending");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -132,21 +135,7 @@ export default function ShiftAssignmentPage() {
     }
   };
 
-  const filtered = useMemo(() => {
-    return employees.filter((emp) => {
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        (emp.name || "").toLowerCase().includes(q) ||
-        (emp.email || "").toLowerCase().includes(q) ||
-        (emp.employeeCode || emp.employeeId || "").toLowerCase().includes(q) ||
-        (emp.dept || emp.department || "").toLowerCase().includes(q) ||
-        (emp.designation || "").toLowerCase().includes(q)
-      );
-    });
-  }, [employees, searchQuery]);
-
-  const getActiveAssignment = (empId) => {
+  const getActiveAssignment = useCallback((empId) => {
     const list = assignmentsCache[empId] || [];
     const today = new Date().toISOString().slice(0, 10);
     return (
@@ -156,7 +145,39 @@ export default function ShiftAssignmentPage() {
         return today >= from && today <= to;
       }) || list.find((a) => !a.effectiveTo) || null
     );
-  };
+  }, [assignmentsCache]);
+
+  const availableDepartments = useMemo(() => {
+    const set = new Set(employees.map((e) => e.dept || e.department).filter(Boolean));
+    return ["All", ...Array.from(set).sort()];
+  }, [employees]);
+
+  const filtered = useMemo(() => {
+    let result = employees.filter((emp) => {
+      const q = searchQuery.trim().toLowerCase();
+      const matchesQ = !q || (
+        (emp.name || "").toLowerCase().includes(q) ||
+        (emp.email || "").toLowerCase().includes(q) ||
+        (emp.employeeCode || emp.employeeId || "").toLowerCase().includes(q) ||
+        (emp.dept || emp.department || "").toLowerCase().includes(q) ||
+        (emp.designation || "").toLowerCase().includes(q)
+      );
+      const dept = emp.dept || emp.department || "";
+      const matchesDept = departmentFilter === "All" || dept === departmentFilter;
+      const active = getActiveAssignment(emp.id);
+      const isAssigned = !!active;
+      const matchesStatus = shiftStatusFilter === "All" ||
+        (shiftStatusFilter === "Assigned" && isAssigned) ||
+        (shiftStatusFilter === "Unassigned" && !isAssigned);
+      return matchesQ && matchesDept && matchesStatus;
+    });
+
+    return [...result].sort((a, b) => {
+      if (sortBy === "Descending") return String(b.name || "").localeCompare(String(a.name || ""));
+      if (sortBy === "Department") return String(a.dept || a.department || "").localeCompare(String(b.dept || b.department || ""));
+      return String(a.name || "").localeCompare(String(b.name || "")); // Ascending default
+    });
+  }, [employees, searchQuery, departmentFilter, shiftStatusFilter, sortBy, getActiveAssignment]);
 
   // Pagination calculations
   const totalRows = filtered.length;
@@ -301,24 +322,126 @@ export default function ShiftAssignmentPage() {
       </div>
 
       {/* Employees table card */}
-      <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12, overflow: "hidden" }}>
+      <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
         {/* Table Controls Bar */}
         <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
-          <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 350 }}>
-            <div className="input-group">
-              <span className="input-group-text bg-white border-end-0" style={{ borderRadius: "8px 0 0 8px" }}><i className="ti ti-search text-muted" /></span>
-              <input
-                type="text"
-                className="form-control border-start-0"
-                style={{ borderRadius: "0 8px 8px 0", height: 38 }}
-                placeholder="Search employee..."
-                value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-              />
-            </div>
+          <div className="position-relative flex-grow-1" style={{ maxWidth: 350 }}>
+            <input
+              type="text"
+              className="form-control"
+              style={{ height: 38, borderRadius: 8, paddingLeft: 36, fontSize: "0.9rem", backgroundColor: "#fff" }}
+              placeholder="Search employee..."
+              value={searchQuery}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+            />
+            <i className="ti ti-search position-absolute text-muted" style={{ left: 12, top: "50%", transform: "translateY(-50%)", fontSize: "1rem", pointerEvents: "none" }} />
           </div>
 
-          <div className="d-flex align-items-center gap-2">
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            {/* Department Filter */}
+            <div className="dropdown">
+              <button
+                className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                type="button"
+                data-bs-toggle="dropdown"
+                style={{ height: 38, padding: "0 14px", borderRadius: 8, fontWeight: "500", fontSize: "0.85rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+              >
+                <i className="ti ti-building text-muted" style={{ fontSize: "1rem" }} />
+                Dept: <span className="fw-semibold text-dark">{departmentFilter}</span>
+              </button>
+              <ul className="dropdown-menu shadow border-0 p-2" style={{ maxHeight: 260, overflowY: "auto", borderRadius: 10 }}>
+                {availableDepartments.map((dept) => (
+                  <li key={dept}>
+                    <button
+                      type="button"
+                      className={`dropdown-item rounded-1 py-2 ${departmentFilter === dept ? "active bg-primary text-white" : ""}`}
+                      onClick={() => { setDepartmentFilter(dept); setPage(1); }}
+                    >
+                      {dept}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Shift Status Filter */}
+            <div className="dropdown">
+              <button
+                className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                type="button"
+                data-bs-toggle="dropdown"
+                style={{ height: 38, padding: "0 14px", borderRadius: 8, fontWeight: "500", fontSize: "0.85rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+              >
+                <i className="ti ti-clock text-muted" style={{ fontSize: "1rem" }} />
+                Shift: <span className="fw-semibold text-dark">{shiftStatusFilter}</span>
+              </button>
+              <ul className="dropdown-menu shadow border-0 p-2" style={{ borderRadius: 10 }}>
+                {["All", "Assigned", "Unassigned"].map((st) => (
+                  <li key={st}>
+                    <button
+                      type="button"
+                      className={`dropdown-item rounded-1 py-2 ${shiftStatusFilter === st ? "active bg-primary text-white" : ""}`}
+                      onClick={() => { setShiftStatusFilter(st); setPage(1); }}
+                    >
+                      {st}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Sort By Dropdown */}
+            <div className="dropdown">
+              <button
+                className="btn btn-white border dropdown-toggle d-flex align-items-center gap-2"
+                type="button"
+                data-bs-toggle="dropdown"
+                style={{ height: 38, padding: "0 14px", borderRadius: 8, fontWeight: "500", fontSize: "0.85rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+              >
+                <i className="ti ti-arrows-sort text-muted" style={{ fontSize: "1rem" }} />
+                Sort: <span className="fw-semibold text-dark">
+                  {sortBy === "Ascending" && "Name (A-Z)"}
+                  {sortBy === "Descending" && "Name (Z-A)"}
+                  {sortBy === "Department" && "Dept (A-Z)"}
+                </span>
+              </button>
+              <ul className="dropdown-menu shadow border-0 p-2" style={{ borderRadius: 10 }}>
+                {[
+                  { key: "Ascending", label: "Employee Name (A-Z)" },
+                  { key: "Descending", label: "Employee Name (Z-A)" },
+                  { key: "Department", label: "Department (A-Z)" },
+                ].map((opt) => (
+                  <li key={opt.key}>
+                    <button
+                      type="button"
+                      className={`dropdown-item rounded-1 py-2 ${sortBy === opt.key ? "active bg-primary text-white" : ""}`}
+                      onClick={() => { setSortBy(opt.key); setPage(1); }}
+                    >
+                      {opt.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Reset Filters button if any filter is active */}
+            {(departmentFilter !== "All" || shiftStatusFilter !== "All" || searchQuery !== "" || sortBy !== "Ascending") && (
+              <button
+                type="button"
+                className="btn btn-link text-danger text-decoration-none fw-semibold d-flex align-items-center gap-1"
+                onClick={() => {
+                  setDepartmentFilter("All");
+                  setShiftStatusFilter("All");
+                  setSearchQuery("");
+                  setSortBy("Ascending");
+                  setPage(1);
+                }}
+                style={{ fontSize: "0.85rem", padding: "0 8px" }}
+              >
+                <i className="ti ti-x" /> Reset
+              </button>
+            )}
+
             <div className="dropdown">
               <button
                 className="btn btn-white border d-flex align-items-center gap-2 dropdown-toggle"

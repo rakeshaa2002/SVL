@@ -155,6 +155,43 @@ public class CustomerService {
         return savedCustomer;
     }
 
+    /**
+     * Creates a customer directly, rather than as a by-product of converting a lead.
+     * Until this existed the "Add Customer" screen had no endpoint to call, so it only
+     * created a login account and the customer never appeared in this list.
+     */
+    public Customer createCustomer(Customer customer) {
+        if (customer == null) {
+            throw new IllegalArgumentException("Customer payload is required");
+        }
+
+        String companyName = customer.getCompanyName() != null ? customer.getCompanyName().trim() : "";
+        String contactPerson = customer.getContactPerson() != null ? customer.getContactPerson().trim() : "";
+        if (companyName.isEmpty() && contactPerson.isEmpty()) {
+            throw new IllegalArgumentException("Company name or contact person is required");
+        }
+        // Reject duplicates by email: the create screen is easy to resubmit, and there
+        // is no unique constraint on the column to catch it at the database level.
+        String email = customer.getEmailAddress() != null ? customer.getEmailAddress().trim() : "";
+        if (!email.isEmpty() && customerRepository.findByEmailAddress(email).isPresent()) {
+            throw new IllegalArgumentException("A customer with this email already exists");
+        }
+
+        // customer_id is NOT NULL in the schema, so never leave it to the caller.
+        if (customer.getCustomerId() == null || customer.getCustomerId().isBlank()) {
+            String yearMonth = LocalDate.now().toString().replace("-", "").substring(0, 6);
+            customer.setCustomerId("CUST-" + yearMonth + "-" + (System.currentTimeMillis() % 10000));
+        }
+        if (customer.getPaymentTerms() == null || customer.getPaymentTerms().isBlank()) {
+            customer.setPaymentTerms("50% Advance, 50% Before Delivery");
+        }
+        if (customer.getCreditLimit() == null) {
+            customer.setCreditLimit(BigDecimal.ZERO);
+        }
+
+        return customerRepository.save(customer);
+    }
+
     public List<Customer> getAllCustomers() {
         return customerRepository.findAll();
     }

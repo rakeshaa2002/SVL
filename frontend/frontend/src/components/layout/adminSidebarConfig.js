@@ -206,6 +206,7 @@ export const adminSidebarSections = [
         label: "Attendance & Leave",
         icon: "ti ti-clock-hour-4",
         accessAny: [
+          "my-attendance",
           "attendance",
           "leaves",
           "leaves-employee",
@@ -217,6 +218,7 @@ export const adminSidebarSections = [
           "shift-assignments",
         ],
         children: [
+          { label: "My Attendance", href: "/my-attendance", accessAny: ["my-attendance"] },
           { label: "Attendance Admin", href: "/attendance-admin", accessAny: ["attendance", "attendance-admin"] },
           { label: "Attendance Employee", href: "/attendance-employee", accessAny: ["attendance", "attendance-employee"] },
           { label: "Leaves", href: "/leaves", accessAny: ["attendance", "leaves"] },

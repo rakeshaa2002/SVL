@@ -8,7 +8,7 @@
   padding: 1rem;
   border: 1px solid #e6edf5;
   border-radius: 22px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   box-shadow: 0 14px 30px rgba(15, 23, 42, 0.04);
 }
 
@@ -393,7 +393,7 @@
   height: 36px;
   border-radius: 50%;
   border: 1px solid #d0d5dd;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   color: #475569;
   flex-shrink: 0;
   font-size: 0.9rem;

@@ -1,5 +1,5 @@
 const LEGACY_UI_SCRIPTS = [
-  '/core-assets/js/config.js',
+  // '/core-assets/js/config.js', // This file does not exist
 ]
 
 function loadScript(src) {

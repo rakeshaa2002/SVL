@@ -628,6 +628,22 @@ export default function RequirementFormPage() {
     setFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const focusElement = (id) => {
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.focus();
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.style.outline = "2px solid #ef4444";
+        el.style.outlineOffset = "2px";
+        setTimeout(() => {
+          el.style.outline = "";
+          el.style.outlineOffset = "";
+        }, 2000);
+      }
+    }, 150);
+  };
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     if (!leadId) {
@@ -636,28 +652,38 @@ export default function RequirementFormPage() {
     }
 
     // Comprehensive validations
-    if (!categoryId || !typeId) {
+    if (!designMode) {
+      setError("Please select a Design Mode.");
+      focusElement("designMode");
+      return;
+    }
+    if (!categoryId) {
       setError("Please select Category and Product.");
+      focusElement("categoryId");
+      return;
+    }
+    if (!typeId) {
+      setError("Please select Category and Product.");
+      focusElement("typeId");
       return;
     }
     const subtypesForSelectedType = allTypes.filter((t) => String(t.parentId) === String(typeId));
     if (subtypesForSelectedType.length > 0 && !subtypeId) {
       setError("Please select a Product Subtype.");
-      return;
-    }
-    if (!designMode) {
-      setError("Please select a Design Mode.");
+      focusElement("subtypeId");
       return;
     }
 
     const missingField = getMissingCompulsoryField(productFields, specs);
     if (missingField) {
       setError(`Please fill compulsory field: ${missingField.label || missingField.key}`);
+      focusElement(missingField.key);
       return;
     }
 
     if (designMode !== "design_only" && (!quantity || Number(quantity) <= 0)) {
       setError("Please enter a valid quantity greater than zero.");
+      focusElement("quantity");
       return;
     }
 
@@ -770,6 +796,7 @@ export default function RequirementFormPage() {
                     <div className="avm-field">
                       <label className="avm-label">Design Mode <span className="text-danger">*</span></label>
                       <select
+                        id="designMode"
                         className="avm-select form-select"
                         value={designMode}
                         onChange={(e) => {
@@ -789,6 +816,7 @@ export default function RequirementFormPage() {
                     <div className="avm-field">
                       <label className="avm-label">Category <span className="text-danger">*</span></label>
                       <select
+                        id="categoryId"
                         className="avm-select form-select"
                         value={categoryId}
                         onChange={(e) => handleCategoryChange(e.target.value)}
@@ -807,6 +835,7 @@ export default function RequirementFormPage() {
                     <div className="avm-field">
                       <label className="avm-label">Product <span className="text-danger">*</span></label>
                       <select
+                        id="typeId"
                         className="avm-select form-select"
                         value={typeId}
                         onChange={(e) => handleTypeChange(e.target.value)}
@@ -827,6 +856,7 @@ export default function RequirementFormPage() {
                       <div className="avm-field">
                         <label className="avm-label">Sub-Product <span className="text-danger">*</span></label>
                         <select
+                          id="subtypeId"
                           className="avm-select form-select"
                           value={subtypeId}
                           onChange={(e) => setSubtypeId(e.target.value)}
@@ -847,6 +877,7 @@ export default function RequirementFormPage() {
                       <div className="avm-field">
                         <label className="avm-label">Quantity <span className="text-danger">*</span></label>
                         <input
+                          id="quantity"
                           className="form-control"
                           type="number"
                           min="1"
@@ -914,6 +945,7 @@ export default function RequirementFormPage() {
                                 <label className="avm-label">{renderFieldLabel(field)}</label>
                                 <div className="d-flex align-items-center">
                                   <select
+                                    id={field.key}
                                     className="avm-select form-select"
                                     value={specs[field.key] || ""}
                                     onChange={(e) => handleSelectSpecChange(field, e.target.value)}
@@ -973,6 +1005,7 @@ export default function RequirementFormPage() {
                                 <label className="avm-label">{field.label}</label>
                                 <div className="d-flex align-items-stretch w-100">
                                   <input
+                                    id={field.key}
                                     className="form-control unit-input"
                                     type={field.type === "number" ? "number" : "text"}
                                     value={specs[field.key] ?? ""}
@@ -1004,6 +1037,7 @@ export default function RequirementFormPage() {
                             <div className="avm-field">
                               <label className="avm-label">{renderFieldLabel(field, dimensionSuffix)}</label>
                               <input
+                                id={field.key}
                                 className="form-control"
                                 type={field.type === "number" ? "number" : "text"}
                                 value={specs[field.key] ?? (field.default || "")}

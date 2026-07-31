@@ -48,7 +48,7 @@ public class SuperAdminService {
 
     private static final String PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#$%&*!?";
     private static final int TEMP_PASSWORD_LENGTH = 12;
-    private static final long REFRESH_TOKEN_DAYS = 7L;
+    private static final long REFRESH_TOKEN_DAYS= 7L;
     private static final String STRONG_PASSWORD_PATTERN = "^(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z\\d]).+$";
 
     private final UserRepository userRepository;

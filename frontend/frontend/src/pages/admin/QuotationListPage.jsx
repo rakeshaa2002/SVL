@@ -32,7 +32,7 @@ import {
   setQuotationDraft,
   getQuotationPdfBlob,
 } from "../../utils/quotationUtils";
-import { getQuotationTemplate } from "../../api/quotationTemplateApi";
+import { listQuotationTemplates } from "../../api/quotationTemplateApi";
 import { getUserGroups } from "../../api/userGroupApi";
 import PageSizeSelector from "../../components/admin/PageSizeSelector";
 import "./QuotationListPage.css";
@@ -164,9 +164,9 @@ function canApproveQuotation(quotation, userRole, user) {
 
 const QUOTATION_COLUMNS = [
   { key: "sno", label: "S.No" },
-  { key: "qtNo", label: "Qt No." },
-  { key: "customer", label: "Customer Name" },
+  { key: "customer", label: "Customer Info" },
   { key: "createdBy", label: "Created By" },
+  { key: "owner", label: "Owner" },
   { key: "createdDate", label: "Created Date" },
   { key: "status", label: "Status" },
   { key: "total", label: "Total" },
@@ -198,17 +198,29 @@ export default function QuotationListPage() {
     open: false,
     quotation: null,
   });
+  const [previewPdfUrl, setPreviewPdfUrl] = useState(null);
   const [allocationDialog, setAllocationDialog] = useState({
     open: false,
     quotation: null,
     allocations: {},
   });
+  const [changeStatusDialog, setChangeStatusDialog] = useState({
+    open: false,
+    quotation: null,
+    status: "",
+    paidAmount: "",
+    notes: "",
+  });
   const [markSentDialog, setMarkSentDialog] = useState({
     open: false,
     quotation: null,
     sendEmail: false,
+    templateId: "",
   });
-  const [quotationTemplate, setQuotationTemplate] = useState(null);
+  const [templates, setTemplates] = useState([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
+  const [templatePickerAction, setTemplatePickerAction] = useState(null);
   const [successMessage, setSuccessMessage] = useState(location.state?.successMessage || "");
   const [selectedQuotationDetails, setSelectedQuotationDetails] = useState(null);
   const [userGroups, setUserGroups] = useState([]);
@@ -287,14 +299,19 @@ export default function QuotationListPage() {
 
   useEffect(() => {
     let ignore = false;
-    getQuotationTemplate()
-      .then((data) => { if (!ignore) setQuotationTemplate(data || {}); })
-      .catch(() => { if (!ignore) setQuotationTemplate({}); });
+    listQuotationTemplates()
+      .then((data) => { if (!ignore) setTemplates(Array.isArray(data) ? data : []); })
+      .catch(() => { if (!ignore) setTemplates([]); });
     getUserGroups()
       .then((data) => { if (!ignore) setUserGroups(Array.isArray(data) ? data : []); })
       .catch(() => { if (!ignore) setUserGroups([]); });
     return () => { ignore = true; };
   }, []);
+
+  // Templates available to apply to a quotation's PDF — the user must pick one explicitly,
+  // there's no automatic default. Only templates marked "Active" on the Templates page show up.
+  const activeTemplates = templates.filter((t) => t.active);
+  const quotationTemplate = templates.find((t) => String(t.id) === String(selectedTemplateId)) || null;
 
   useEffect(() => {
     if (!successMessage) return;
@@ -317,18 +334,31 @@ export default function QuotationListPage() {
     navigate("/quotation");
   };
 
-  const handleView = (quotation) => {
+  const handleView = async (quotation, tplOverride = null) => {
     setActionError("");
-    openQuotationPdfPreview(quotation, quotationTemplate || {})
-      .catch((error) => {
-        console.error("Failed to open quotation PDF preview", error);
-        setActionError("Failed to open quotation PDF preview.");
-      });
+    const tpl = tplOverride || quotationTemplate;
+    if (!tpl) {
+      setActionError("Please select a quotation template before viewing the PDF.");
+      return;
+    }
+    try {
+      const { blob } = await getQuotationPdfBlob(quotation, tpl);
+      setPreviewPdfUrl(URL.createObjectURL(blob));
+    } catch (error) {
+      console.error("Failed to generate PDF preview", error);
+      setActionError("Failed to generate PDF preview.");
+    }
   };
 
-  const handleDownload = async (quotation) => {
+  const handleDownload = async (quotation, tplOverride = null) => {
+    setActionError("");
+    const tpl = tplOverride || quotationTemplate;
+    if (!tpl) {
+      setActionError("Please select a quotation template before downloading the PDF.");
+      return;
+    }
     try {
-      await downloadQuotationPdf(quotation, quotationTemplate || {});
+      await downloadQuotationPdf(quotation, tpl);
     } catch (error) {
       console.error("Failed to download quotation PDF", error);
       setActionError("Failed to download quotation PDF.");
@@ -388,18 +418,29 @@ export default function QuotationListPage() {
       open: true,
       quotation,
       sendEmail: !!(quotation.clientEmail && quotation.clientEmail.trim()),
+      templateId: selectedTemplateId || (activeTemplates.length > 0 ? activeTemplates[0].id : ""),
     });
   };
 
   const confirmMarkSent = async () => {
     setActionError("");
-    const { quotation, sendEmail } = markSentDialog;
+    const { quotation, sendEmail, templateId } = markSentDialog;
     if (!quotation) return;
+    
+    let tpl = null;
+    if (sendEmail) {
+      tpl = templates.find(t => String(t.id) === String(templateId));
+      if (!tpl) {
+        setActionError("Please select a quotation template before sending the PDF by email.");
+        return;
+      }
+    }
+    
     try {
       let file = null;
-      if (sendEmail) {
+      if (sendEmail && tpl) {
         try {
-          const { blob, fileName } = await getQuotationPdfBlob(quotation, quotationTemplate || {});
+          const { blob, fileName } = await getQuotationPdfBlob(quotation, tpl);
           file = new File([blob], fileName, { type: "application/pdf" });
         } catch (pdfErr) {
           console.error("Failed to generate PDF for email attachment", pdfErr);
@@ -416,7 +457,7 @@ export default function QuotationListPage() {
       const message = error?.response?.data?.message || "Failed to mark quotation as sent.";
       setActionError(message);
     } finally {
-      setMarkSentDialog({ open: false, quotation: null, sendEmail: false });
+      setMarkSentDialog({ open: false, quotation: null, sendEmail: false, templateId: "" });
     }
   };
 
@@ -442,6 +483,29 @@ export default function QuotationListPage() {
 
   const closeCustomerResponseDialog = () => {
     setCustomerResponseDialog({ open: false, quotationId: null });
+  };
+
+  const handleChangeStatusSubmit = async () => {
+    setActionError("");
+    const { quotation, status, paidAmount, notes } = changeStatusDialog;
+    if (!quotation || !status) return;
+    
+    try {
+      const pAmount = paidAmount ? Number(paidAmount) : 0;
+      let updated;
+      if (status === "ACCEPTED") {
+        updated = await markQuotationAccepted(quotation.id, notes, pAmount);
+      } else if (status === "REJECTED") {
+        updated = await markQuotationRejected(quotation.id, notes, pAmount);
+      } else if (status === "NEGOTIATING") {
+        updated = await markQuotationNegotiating(quotation.id, notes, pAmount);
+      }
+      if (updated) updateSingleQuotation(updated);
+      setSuccessMessage("Status updated successfully!");
+      setChangeStatusDialog({ open: false, quotation: null, status: "", paidAmount: "", notes: "" });
+    } catch (err) {
+      setActionError(err?.response?.data?.message || "Failed to update status.");
+    }
   };
 
   const openLogDialog = (quotation) => {
@@ -956,7 +1020,7 @@ ${rowsHtml}
 
               <div className="d-flex align-items-center gap-2 flex-wrap">
                 <ColumnVisibilityDropdown
-                  columns={QUOTATION_COLUMNS}
+                  columns={QUOTATION_COLUMNS.filter((c) => isHigherAuthority || c.key !== "owner")}
                   visible={visibleQtColumns}
                   onChange={handleQtColVisChange}
                 />
@@ -974,6 +1038,7 @@ ${rowsHtml}
                   exportExcel={exportExcel}
                   exportCsv={exportCsv}
                   exportPdf={exportPdf}
+                  pageKey="quotation"
                 />
               </div>
             </div>
@@ -1056,25 +1121,26 @@ ${rowsHtml}
                           <input className="form-check-input" type="checkbox" id="select-all" />
                         </th>
                         {isQtVis("sno") && <th className="col-sno text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>S.No</th>}
-                        {isQtVis("qtNo") && (
-                          <th
-                            className="col-qno text-muted"
-                            style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
-                            onClick={() => handleSort("quotationNumber")}
-                          >
-                            Qt No. {sortField === "quotationNumber" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
-                          </th>
-                        )}
+
                         {isQtVis("customer") && (
                           <th
                             className="col-customer text-muted"
                             style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
                             onClick={() => handleSort("customer")}
                           >
-                            Customer Name {sortField === "customer" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                            Customer Info {sortField === "customer" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
                           </th>
                         )}
                         {isQtVis("createdBy") && <th className="col-createdby text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Created By</th>}
+                        {isHigherAuthority && isQtVis("owner") && (
+                          <th
+                            className="col-owner text-muted"
+                            style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                            onClick={() => handleSort("owner")}
+                          >
+                            Owner {sortField === "owner" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                          </th>
+                        )}
                         {isQtVis("createdDate") && (
                           <th
                             className="col-date text-muted"
@@ -1102,7 +1168,7 @@ ${rowsHtml}
                             Total {sortField === "total" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
                           </th>
                         )}
-                        {isQtVis("notes") && <th className="col-notes text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Notes</th>}
+                        
                         <th className="col-actions text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Action</th>
                       </tr>
                     </thead>
@@ -1114,23 +1180,26 @@ ${rowsHtml}
                         const isApprovedOrAccepted = status === QUOTATION_STATUS_APPROVED || status === QUOTATION_STATUS_ACCEPTED;
 
                         return (
-                          <tr key={quotation.id}>
+                          <tr 
+                            key={quotation.id} 
+                            onClick={() => setSelectedQuotationDetails(quotation)}
+                            style={{ cursor: "pointer" }}
+                          >
                             <td className="col-select">
-                              <input className="form-check-input" type="checkbox" />
+                              <input className="form-check-input" type="checkbox" onClick={(e) => e.stopPropagation()} />
                             </td>
                             {isQtVis("sno") && (
                               <td className="col-sno fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>
                                 {(page - 1) * pageSize + index + 1}
                               </td>
                             )}
-                            {isQtVis("qtNo") && (
-                              <td className="col-qno fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>{quotation.quotationNumber || "-"}</td>
-                            )}
+
                             {isQtVis("customer") && (
                               <td className="col-customer" style={{ fontSize: "0.9rem" }}>
                                 <div>
                                   <div className="fw-semibold" style={{ color: "#0f172a" }}>{quotation.clientName || quotation.customerName || "-"}</div>
-                                  {quotation.clientEmail && <span className="d-block text-muted small">{quotation.clientEmail}</span>}
+                                  {quotation.clientCompany && <span className="d-block text-muted small">{quotation.clientCompany}</span>}
+                                  {quotation.clientMobile && <span className="d-block text-muted small">{quotation.clientMobile}</span>}
                                 </div>
                               </td>
                             )}
@@ -1140,6 +1209,11 @@ ${rowsHtml}
                                   <div className="fw-semibold" style={{ color: "#0f172a" }}>{quotation.createdByName || "-"}</div>
                                   {quotation.createdByEmail && <span className="d-block text-muted small">{quotation.createdByEmail}</span>}
                                 </div>
+                              </td>
+                            )}
+                            {isHigherAuthority && isQtVis("owner") && (
+                              <td className="col-owner" style={{ fontSize: "0.9rem" }}>
+                                <div className="fw-semibold" style={{ color: "#0f172a" }}>{quotation.leadOwnerName || "-"}</div>
                               </td>
                             )}
                             {isQtVis("createdDate") && (
@@ -1159,7 +1233,7 @@ ${rowsHtml}
                                     <button
                                       type="button"
                                       className="btn btn-info btn-sm w-100"
-                                      onClick={() => handleMarkSent(quotation)}
+                                      onClick={(e) => { e.stopPropagation(); handleMarkSent(quotation); }}
                                     >
                                       <i className="ti ti-mail-forward me-1"></i>
                                       Mark as Sent
@@ -1171,7 +1245,7 @@ ${rowsHtml}
                                     <button
                                       type="button"
                                       className="btn btn-secondary btn-sm w-100"
-                                      onClick={() => openCustomerResponseDialog(quotation)}
+                                      onClick={(e) => { e.stopPropagation(); openCustomerResponseDialog(quotation); }}
                                     >
                                       <i className="ti ti-help me-1"></i>
                                       Customer Response
@@ -1186,7 +1260,7 @@ ${rowsHtml}
                                        <button
                                          type="button"
                                          className="btn btn-success btn-sm w-100"
-                                         onClick={() => handleConvertToCustomer(quotation)}
+                                         onClick={(e) => { e.stopPropagation(); handleConvertToCustomer(quotation); }}
                                        >
                                          <i className="ti ti-user-check me-1"></i>
                                          Convert to Customer
@@ -1202,7 +1276,7 @@ ${rowsHtml}
                                        <button
                                          type="button"
                                          className="btn btn-primary btn-sm w-100"
-                                         onClick={() => openAllocationDialog(quotation)}
+                                         onClick={(e) => { e.stopPropagation(); openAllocationDialog(quotation); }}
                                        >
                                          <i className="ti ti-arrows-split me-1"></i>
                                          Allocate Items
@@ -1212,18 +1286,11 @@ ${rowsHtml}
                               </td>
                             )}
                             {isQtVis("total") && (
-                              <td className="col-total fw-semibold text-success" style={{ fontSize: "0.9rem" }}>Rs. {Number(quotation.grandTotal ?? quotation.totals?.grandTotal ?? 0).toFixed(2)}</td>
-                            )}
-                            {isQtVis("notes") && (
-                              <td className="col-notes" style={{ fontSize: "0.85rem" }}>
-                                <div className="small">
-                                  <div>
-                                    <strong>Employee:</strong> {quotation.verificationRequestNotes || "-"}
-                                  </div>
-                                  <div>
-                                    <strong>Branch Head:</strong> {quotation.approvalNotes || "-"}
-                                  </div>
-                                </div>
+                              <td className="col-total" style={{ fontSize: "0.9rem" }}>
+                                <div className="fw-semibold text-success">Rs. {Number(quotation.grandTotal ?? quotation.totals?.grandTotal ?? 0).toFixed(2)}</div>
+                                {(quotation.paidAmount > 0) && (
+                                  <div className="text-muted small">Paid: Rs. {Number(quotation.paidAmount).toFixed(2)}</div>
+                                )}
                               </td>
                             )}
                             <td className="col-actions">
@@ -1252,8 +1319,8 @@ ${rowsHtml}
                                     <button
                                       type="button"
                                       className="btn btn-success btn-sm d-flex align-items-center gap-1"
-                                      style={{ padding: "6px 12px", borderRadius: 8, fontSize: "0.85rem", fontWeight: "600" }}
-                                      onClick={() => openApproveDialog(quotation)}
+                                      style={{ padding: "6px 12px", borderRadius: 8, fontSize: "0.85rem", fontWeight: "600", whiteSpace: "nowrap" }}
+                                      onClick={(e) => { e.stopPropagation(); openApproveDialog(quotation); }}
                                     >
                                       <i className="ti ti-circle-check"></i>
                                       Approve
@@ -1261,8 +1328,8 @@ ${rowsHtml}
                                     <button
                                       type="button"
                                       className="btn btn-danger btn-sm d-flex align-items-center gap-1"
-                                      style={{ padding: "6px 12px", borderRadius: 8, fontSize: "0.85rem", fontWeight: "600" }}
-                                      onClick={() => openAdminRejectDialog(quotation)}
+                                      style={{ padding: "6px 12px", borderRadius: 8, fontSize: "0.85rem", fontWeight: "600", whiteSpace: "nowrap" }}
+                                      onClick={(e) => { e.stopPropagation(); openAdminRejectDialog(quotation); }}
                                     >
                                       <i className="ti ti-circle-x"></i>
                                       Reject
@@ -1446,6 +1513,78 @@ ${rowsHtml}
                     {notesDialog.mode === "mark-rejected" && "Save"}
                     {notesDialog.mode === "mark-accepted" && "Save"}
                     {notesDialog.mode === "delete" && "Delete"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="modal-backdrop fade show quotation-list-backdrop"></div>
+        </>
+      )}
+
+      {changeStatusDialog.open && (
+        <>
+          <div className="modal fade show d-block" tabIndex="-1" role="dialog" aria-modal="true">
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content" style={{ borderRadius: 14 }}>
+                <div className="modal-header bg-light">
+                  <h5 className="modal-title fw-bold" style={{ color: "#334155" }}>
+                    <i className="ti ti-rotate-2 me-2 text-primary"></i>
+                    Change Status
+                  </h5>
+                  <button type="button" className="btn-close" onClick={() => setChangeStatusDialog({ open: false, quotation: null, status: "", paidAmount: "", notes: "" })}></button>
+                </div>
+                <div className="modal-body p-4">
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">New Status</label>
+                    <select
+                      className="form-select"
+                      value={changeStatusDialog.status}
+                      onChange={(e) => setChangeStatusDialog(prev => ({ ...prev, status: e.target.value }))}
+                    >
+                      <option value="ACCEPTED">Accepted</option>
+                      <option value="NEGOTIATING">Negotiating</option>
+                      <option value="REJECTED">Rejected</option>
+                    </select>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Paid Amount (Rs.)</label>
+                    <input
+                      type="number"
+                      className="form-control"
+                      placeholder="0.00"
+                      value={changeStatusDialog.paidAmount}
+                      onChange={(e) => setChangeStatusDialog(prev => ({ ...prev, paidAmount: e.target.value }))}
+                    />
+                    <div className="form-text">Amount paid by the customer against this quotation.</div>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Notes</label>
+                    <textarea
+                      className="form-control"
+                      rows={3}
+                      placeholder="Add notes..."
+                      value={changeStatusDialog.notes}
+                      onChange={(e) => setChangeStatusDialog(prev => ({ ...prev, notes: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="modal-footer border-0 p-3 bg-light d-flex justify-content-end">
+                  <button
+                    type="button"
+                    className="btn btn-light px-3"
+                    style={{ borderRadius: 8, fontWeight: "600" }}
+                    onClick={() => setChangeStatusDialog({ open: false, quotation: null, status: "", paidAmount: "", notes: "" })}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary px-3"
+                    style={{ borderRadius: 8, fontWeight: "600", backgroundColor: "#3b82f6", borderColor: "#3b82f6" }}
+                    onClick={handleChangeStatusSubmit}
+                  >
+                    Save Changes
                   </button>
                 </div>
               </div>
@@ -1650,7 +1789,7 @@ ${rowsHtml}
                     <i className="ti ti-mail-forward me-2 text-primary"></i>
                     Mark Quotation as Sent
                   </h5>
-                  <button type="button" className="btn-close" onClick={() => setMarkSentDialog({ open: false, quotation: null, sendEmail: false })}></button>
+                  <button type="button" className="btn-close" onClick={() => setMarkSentDialog({ open: false, quotation: null, sendEmail: false, templateId: "" })}></button>
                 </div>
                 <div className="modal-body p-4">
                   {markSentDialog.quotation?.clientEmail && markSentDialog.quotation.clientEmail.trim() ? (
@@ -1670,6 +1809,21 @@ ${rowsHtml}
                           Send Email to: <span className="text-primary">{markSentDialog.quotation.clientEmail}</span>
                         </label>
                       </div>
+                      {markSentDialog.sendEmail && (
+                        <div className="mt-3">
+                          <label className="form-label fw-bold" style={{ color: "#334155" }}>Select Quotation Template for PDF</label>
+                          <select
+                            className="form-select"
+                            value={markSentDialog.templateId}
+                            onChange={(e) => setMarkSentDialog(prev => ({ ...prev, templateId: e.target.value }))}
+                          >
+                            <option value="">-- Select Template --</option>
+                            {activeTemplates.map(t => (
+                              <option key={t.id} value={t.id}>{t.templateName}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div>
@@ -1688,7 +1842,7 @@ ${rowsHtml}
                     type="button"
                     className="btn btn-light px-3"
                     style={{ borderRadius: 8, fontWeight: "600" }}
-                    onClick={() => setMarkSentDialog({ open: false, quotation: null, sendEmail: false })}
+                    onClick={() => setMarkSentDialog({ open: false, quotation: null, sendEmail: false, templateId: "" })}
                   >
                     Cancel
                   </button>
@@ -1727,10 +1881,21 @@ ${rowsHtml}
                     </div>
                     <div className="row">
                       <div className="col-4 text-muted fw-semibold">Status:</div>
-                      <div className="col-8">
+                      <div className="col-8 d-flex align-items-center gap-2">
                         <span className={getStatusUi(selectedQuotationDetails.status || QUOTATION_STATUS_DRAFT).className}>
                           {selectedQuotationDetails.status || QUOTATION_STATUS_DRAFT}
                         </span>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-link p-0 text-primary"
+                          onClick={() => {
+                            setSelectedQuotationDetails(null);
+                            setChangeStatusDialog({ open: true, quotation: selectedQuotationDetails, status: "ACCEPTED", paidAmount: selectedQuotationDetails.paidAmount || "", notes: "" });
+                          }}
+                          title="Change Status"
+                        >
+                          <i className="ti ti-edit fs-5"></i>
+                        </button>
                       </div>
                     </div>
                     <div className="row">
@@ -1751,141 +1916,42 @@ ${rowsHtml}
                       <div className="col-4 text-muted fw-semibold">Branch Head Notes:</div>
                       <div className="col-8">{selectedQuotationDetails.approvalNotes || "-"}</div>
                     </div>
+
+                    {selectedQuotationDetails.items && selectedQuotationDetails.items.length > 0 && (
+                      <div className="mt-4">
+                        <h6 className="fw-bold mb-3" style={{ color: "#45597a" }}>Line Items</h6>
+                        <div className="table-responsive border rounded" style={{ maxHeight: "250px", overflowY: "auto" }}>
+                          <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: "0.85rem" }}>
+                            <thead className="table-light sticky-top">
+                              <tr>
+                                <th>Product</th>
+                                <th className="text-center">Qty</th>
+                                <th className="text-end">Rate</th>
+                                <th className="text-center">Tax</th>
+                                <th className="text-end">Total</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {selectedQuotationDetails.items.map((item, idx) => (
+                                <tr key={idx}>
+                                  <td>
+                                    <div className="fw-semibold text-dark">{item.productName || item.product?.name || "-"}</div>
+                                    {item.specsSummary && <div className="text-muted" style={{ fontSize: "0.75rem" }}>{item.specsSummary}</div>}
+                                  </td>
+                                  <td className="text-center">{item.quantity}</td>
+                                  <td className="text-end">Rs. {Number(item.rate || 0).toFixed(2)}</td>
+                                  <td className="text-center">{item.taxPercent}%</td>
+                                  <td className="text-end fw-semibold text-success">Rs. {Number(item.totalAmount || 0).toFixed(2)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  <hr className="my-4" />
 
-                  {/* Actions inside the details modal */}
-                  <div className="d-grid gap-2">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => {
-                        handleEdit(selectedQuotationDetails);
-                        setSelectedQuotationDetails(null);
-                      }}
-                      disabled={isEmployee && !(selectedQuotationDetails.status === QUOTATION_STATUS_DRAFT || selectedQuotationDetails.status === QUOTATION_STATUS_NEGOTIATING)}
-                    >
-                      <i className="ti ti-edit me-2"></i>
-                      Edit Quotation
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline-primary"
-                      onClick={() => {
-                        handleView(selectedQuotationDetails);
-                        setSelectedQuotationDetails(null);
-                      }}
-                    >
-                      <i className="ti ti-eye me-2"></i>
-                      View PDF Preview
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-success"
-                      onClick={() => {
-                        handleDownload(selectedQuotationDetails);
-                        setSelectedQuotationDetails(null);
-                      }}
-                      disabled={isEmployee && !(selectedQuotationDetails.status === QUOTATION_STATUS_APPROVED || selectedQuotationDetails.status === QUOTATION_STATUS_ACCEPTED)}
-                    >
-                      <i className="ti ti-file-download me-2"></i>
-                      Download PDF
-                    </button>
-                    {isEmployee && selectedQuotationDetails.status === QUOTATION_STATUS_APPROVED && (
-                      <button
-                        type="button"
-                        className="btn btn-info"
-                        onClick={() => {
-                          handleMarkSent(selectedQuotationDetails);
-                          setSelectedQuotationDetails(null);
-                        }}
-                      >
-                        <i className="ti ti-mail-forward me-2"></i>
-                        Mark as Sent
-                      </button>
-                    )}
-                    {isEmployee && selectedQuotationDetails.status === QUOTATION_STATUS_SENT && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => {
-                          openCustomerResponseDialog(selectedQuotationDetails);
-                          setSelectedQuotationDetails(null);
-                        }}
-                      >
-                        <i className="ti ti-help me-2"></i>
-                        Customer Response
-                      </button>
-                    )}
-                    {isEmployee && selectedQuotationDetails.status === QUOTATION_STATUS_DRAFT && (
-                      <button
-                        type="button"
-                        className="btn btn-warning"
-                        onClick={() => {
-                          openVerifyDialog(selectedQuotationDetails);
-                          setSelectedQuotationDetails(null);
-                        }}
-                      >
-                        <i className="ti ti-send me-2"></i>
-                        Send for Verification
-                      </button>
-                    )}
-                    {isEmployee && selectedQuotationDetails.status === QUOTATION_STATUS_NEGOTIATING && (
-                      <button
-                        type="button"
-                        className="btn btn-warning"
-                        onClick={() => {
-                          openVerifyDialog(selectedQuotationDetails);
-                          setSelectedQuotationDetails(null);
-                        }}
-                      >
-                        <i className="ti ti-send me-2"></i>
-                        Re-send for Approval
-                      </button>
-                    )}
-                    {isHigherAuthority && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-info"
-                          onClick={() => {
-                            openApproveDialog(selectedQuotationDetails);
-                            setSelectedQuotationDetails(null);
-                          }}
-                          disabled={!canApproveQuotation(selectedQuotationDetails, userRole, user)}
-                        >
-                          <i className="ti ti-circle-check me-2"></i>
-                          {selectedQuotationDetails.status === QUOTATION_STATUS_APPROVED ? "Approved" : "Approve"}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger"
-                          onClick={() => {
-                            openAdminRejectDialog(selectedQuotationDetails);
-                            setSelectedQuotationDetails(null);
-                          }}
-                          disabled={!canApproveQuotation(selectedQuotationDetails, userRole, user)}
-                        >
-                          <i className="ti ti-circle-x me-2"></i>
-                          Reject Quotation
-                        </button>
-                      </>
-                    )}
-                    {userRole === "SUPER_ADMIN" && (
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => {
-                          handleDelete(selectedQuotationDetails);
-                          setSelectedQuotationDetails(null);
-                        }}
-                      >
-                        <i className="ti ti-trash me-2"></i>
-                        Delete Quotation
-                      </button>
-                    )}
-                  </div>
                 </div>
               </div>
             </div>
@@ -1918,7 +1984,6 @@ ${rowsHtml}
               handleEdit(activeActionsRow);
               setActiveActionsRow(null);
             }}
-            disabled={isEmployee && !(activeActionsRow.status === QUOTATION_STATUS_DRAFT || activeActionsRow.status === QUOTATION_STATUS_NEGOTIATING)}
           >
             <i className="ti ti-edit" style={{ fontSize: "1rem", color: "#64748b" }} /> Edit Quotation
           </button>
@@ -1928,7 +1993,8 @@ ${rowsHtml}
             className="dropdown-item py-2 px-3 text-start d-flex align-items-center gap-2"
             style={{ fontSize: "0.85rem" }}
             onClick={() => {
-              handleView(activeActionsRow);
+              setTemplatePickerAction({ type: "view", quotation: activeActionsRow });
+              setTemplatePickerOpen(true);
               setActiveActionsRow(null);
             }}
           >
@@ -1940,10 +2006,10 @@ ${rowsHtml}
             className="dropdown-item py-2 px-3 text-start d-flex align-items-center gap-2"
             style={{ fontSize: "0.85rem" }}
             onClick={() => {
-              handleDownload(activeActionsRow);
+              setTemplatePickerAction({ type: "download", quotation: activeActionsRow });
+              setTemplatePickerOpen(true);
               setActiveActionsRow(null);
             }}
-            disabled={isEmployee && !(activeActionsRow.status === QUOTATION_STATUS_APPROVED || activeActionsRow.status === QUOTATION_STATUS_ACCEPTED)}
           >
             <i className="ti ti-file-download" style={{ fontSize: "1rem", color: "#64748b" }} /> Download PDF
           </button>
@@ -2016,6 +2082,18 @@ ${rowsHtml}
             </>
           )}
 
+          {/* Change Status */}
+          <button
+            className="dropdown-item py-2 px-3 text-start d-flex align-items-center gap-2"
+            style={{ fontSize: "0.85rem" }}
+            onClick={() => {
+              setChangeStatusDialog({ open: true, quotation: activeActionsRow, status: "ACCEPTED", paidAmount: activeActionsRow.paidAmount || "", notes: "" });
+              setActiveActionsRow(null);
+            }}
+          >
+            <i className="ti ti-rotate-2" style={{ fontSize: "1rem", color: "#64748b" }} /> Change Status
+          </button>
+
           {/* Delete */}
           {userRole === "SUPER_ADMIN" && (
             <button
@@ -2032,6 +2110,101 @@ ${rowsHtml}
         </div>,
         document.body
       )}
+
+      {/* PDF Preview Modal */}
+      {previewPdfUrl && createPortal(
+        <>
+          <div className="modal fade show d-block" tabIndex="-1" style={{ zIndex: 1060 }}>
+            <div className="modal-dialog modal-xl modal-dialog-centered">
+              <div className="modal-content shadow-lg border-0" style={{ height: "90vh" }}>
+                <div className="modal-header bg-light border-bottom">
+                  <h5 className="modal-title mb-0" style={{ color: "#1e293b", fontWeight: 600 }}>
+                    <i className="ti ti-file-text me-2"></i> Quotation Preview
+                  </h5>
+                  <button
+                    type="button"
+                    className="btn-close"
+                    onClick={() => {
+                      URL.revokeObjectURL(previewPdfUrl);
+                      setPreviewPdfUrl(null);
+                    }}
+                  />
+                </div>
+                <div className="modal-body p-0 h-100 bg-secondary bg-opacity-10">
+                  <iframe 
+                    src={previewPdfUrl} 
+                    width="100%" 
+                    height="100%" 
+                    style={{ border: "none" }} 
+                    title="PDF Preview" 
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="modal-backdrop fade show" style={{ zIndex: 1055 }}></div>
+        </>,
+        document.body
+      )}
+
+      {/* Select PDF Template Modal */}
+      {templatePickerOpen && createPortal(
+        <>
+          <div className="modal fade show d-block" tabIndex="-1" style={{ zIndex: 1060 }}>
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content shadow-lg border-0">
+                <div className="modal-header bg-light border-bottom">
+                  <h5 className="modal-title mb-0" style={{ color: "#1e293b", fontWeight: 600 }}>
+                    <i className="ti ti-file-text me-2"></i> Select PDF Template
+                  </h5>
+                  <button type="button" className="btn-close" onClick={() => { setTemplatePickerOpen(false); setTemplatePickerAction(null); }} />
+                </div>
+                <div className="modal-body">
+                  {activeTemplates.length === 0 ? (
+                    <div className="text-muted small">
+                      No active templates found. Go to Templates and mark at least one as Active.
+                    </div>
+                  ) : (
+                    <div className="d-flex flex-column gap-2">
+                      {activeTemplates.map((tpl) => {
+                        const isSelected = String(tpl.id) === String(selectedTemplateId);
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            className={`btn text-start d-flex align-items-center justify-content-between ${isSelected ? "btn-primary" : "btn-outline-secondary"}`}
+                            onClick={() => {
+                              setSelectedTemplateId(String(tpl.id));
+                              setTemplatePickerOpen(false);
+                              if (templatePickerAction) {
+                                const targetQuotation = templatePickerAction.quotation;
+                                const actionType = templatePickerAction.type;
+                                setTemplatePickerAction(null);
+                                if (actionType === "view") {
+                                  handleView(targetQuotation, tpl);
+                                } else if (actionType === "download") {
+                                  handleDownload(targetQuotation, tpl);
+                                }
+                              }
+                            }}
+                          >
+                            <span>{tpl.templateName || `Template #${tpl.id}`}</span>
+                            {isSelected && <i className="ti ti-check" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="modal-backdrop fade show" style={{ zIndex: 1055 }}></div>
+        </>,
+        document.body
+      )}
     </>
   );
 }
+
+

@@ -4,7 +4,85 @@ import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { Country, State, City } from "country-state-city";
+// country-state-city is ~8.7MB (2.3MB gzipped) and is only needed by the create-lead
+// wizard's country/state/district dropdowns. Importing it statically forced that whole
+// chunk to download before the leads table could render, so it's loaded on demand.
+let geoModule = null;
+let geoModulePromise = null;
+
+// Cache of the last successful leads fetch, so a refresh paints the table straight
+// away instead of holding a spinner for the round-trip. Scoped per user so a second
+// account signing in on the same tab gets a miss rather than the previous user's rows.
+//
+// Stored all-or-nothing rather than truncated: the status menu counts these rows, so a
+// partial cache would render confidently wrong totals until revalidation, which is
+// worse than briefly showing none. If the payload exceeds the budget we cache nothing
+// and that refresh simply loads normally.
+const LEADS_CACHE_MAX_BYTES = 2 * 1024 * 1024;
+
+function hasActiveFilters(filters) {
+  if (!filters || typeof filters !== "object") return false;
+  return Object.values(filters).some((value) => String(value ?? "").trim() !== "");
+}
+
+// Filters persist across refreshes, so the cache is only safe to replay when the
+// restored filters are empty — otherwise we'd show unfiltered rows under a filter.
+function readSavedLeadFilters() {
+  try {
+    return JSON.parse(sessionStorage.getItem("leads_filters") || "null");
+  } catch {
+    return null;
+  }
+}
+
+function buildLeadsCacheKey(user) {
+  const identity = user?.id ?? user?.email ?? user?.username;
+  return identity ? `leads:rows:${String(identity)}` : null;
+}
+
+function readCachedLeads(cacheKey) {
+  if (!cacheKey) return null;
+  try {
+    const raw = sessionStorage.getItem(cacheKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedLeads(cacheKey, rows) {
+  if (!cacheKey) return;
+  try {
+    const payload = JSON.stringify(Array.isArray(rows) ? rows : []);
+    if (payload.length > LEADS_CACHE_MAX_BYTES) {
+      // Too big to store whole; drop any earlier entry so we never serve a stale
+      // snapshot alongside a list that has since outgrown the budget.
+      sessionStorage.removeItem(cacheKey);
+      return;
+    }
+    sessionStorage.setItem(cacheKey, payload);
+  } catch {
+    // Quota exceeded or storage unavailable — the cache is optional, so ignore.
+    try {
+      sessionStorage.removeItem(cacheKey);
+    } catch {
+      // Storage is unusable entirely; nothing further to do.
+    }
+  }
+}
+
+function loadGeoModule() {
+  if (geoModule) return Promise.resolve(geoModule);
+  if (!geoModulePromise) {
+    geoModulePromise = import("country-state-city").then((mod) => {
+      geoModule = mod;
+      return mod;
+    });
+  }
+  return geoModulePromise;
+}
 import {
   createLead,
   deleteLead,
@@ -66,6 +144,7 @@ const EMPTY_CREATE_FORM = {
   email: "",
   mobile: "",
   productType: "",
+  variant: "",
   primarySource: "",
   secondarySource: "",
   tertiarySource: "",
@@ -200,7 +279,11 @@ function formatCreatedOn(value) {
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const month = months[date.getMonth()];
     const year = date.getFullYear();
-    return `${day} ${month} ${year}`;
+    let hours = date.getHours();
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    const ampm = hours >= 12 ? "PM" : "AM";
+    hours = hours % 12 || 12;
+    return `${day} ${month} ${year}, ${hours}:${minutes} ${ampm}`;
   } catch {
     return String(value);
   }
@@ -222,15 +305,16 @@ function getCountryIsoFromPhoneCode(countryCode) {
   const phone = String(countryCode || "").replace("+", "").trim();
   if (!phone) return "";
 
-  const matched = Country.getAllCountries().find((country) => country.phonecode === phone);
+  if (!geoModule) return "";
+  const matched = geoModule.Country.getAllCountries().find((country) => country.phonecode === phone);
   return matched?.isoCode || "";
 }
 
 function findStateByValue(countryIso, stateValue) {
   const raw = String(stateValue || "").trim();
-  if (!countryIso || !raw) return null;
+  if (!countryIso || !raw || !geoModule) return null;
 
-  return State.getStatesOfCountry(countryIso).find(
+  return geoModule.State.getStatesOfCountry(countryIso).find(
     (state) =>
       String(state.isoCode || "").toUpperCase() === raw.toUpperCase() ||
       String(state.name || "").toLowerCase() === raw.toLowerCase(),
@@ -341,6 +425,8 @@ export default function LeadsPage() {
       { key: "name", label: "Name" },
       { key: "mobile", label: "Mobile" },
       { key: "source", label: "Source" },
+      { key: "productType", label: "Product Type" },
+      { key: "variantType", label: "Variant Type" },
       { key: "status", label: "Status" },
       { key: "owner", label: "Owner" },
     ];
@@ -348,20 +434,51 @@ export default function LeadsPage() {
       cols.push({ key: "assignedBy", label: "Assigned By" });
     }
     cols.push({ key: "createdOn", label: "Created On" });
+    cols.push({ key: "updatedOn", label: "Updated On" });
     return cols;
   }, [role]);
   const actorInstitutionName = String(user?.institutionName || user?.institution || "").trim();
   const { showSuccess, showError } = useToast();
   const { showConfirm, confirmDialog } = useConfirmDialog();
-  const [rows, setRows] = useState([]);
-  const [filters, setFilters] = useState({
-    search: "",
-    primary: "",
-    status: "",
-    svStatus: "",
-    owner: "",
-    quickDate: "",
+  const leadsCacheKey = useMemo(() => buildLeadsCacheKey(user), [user]);
+  // Seeded from cache so the first paint already has rows; loadLeads revalidates.
+  const [rows, setRows] = useState(() => {
+    if (hasActiveFilters(readSavedLeadFilters())) return [];
+    return readCachedLeads(buildLeadsCacheKey(user)) ?? [];
   });
+  const hydratedFromCache = useRef(rows.length > 0);
+  // Guards against setting state after unmount when a slow request finally lands.
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    // Must re-arm on every mount, not just clear on unmount: the ref survives a
+    // remount (navigating to Edit and back, and StrictMode's mount/cleanup/mount in
+    // dev), so a cleanup-only guard stays false forever and silently discards every
+    // subsequent fetch result — leaving a permanently empty table.
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+  const [filters, setFilters] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("leads_filters");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {
+      search: "",
+      primary: "",
+      status: "",
+      svStatus: "",
+      owner: "",
+      quickDate: "",
+    };
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("leads_filters", JSON.stringify(filters));
+    } catch {}
+  }, [filters]);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedLeadForView, setSelectedLeadForView] = useState(null);
 
@@ -379,6 +496,85 @@ export default function LeadsPage() {
     setVisibleLeadColumns(next);
     try { localStorage.setItem("leads_col_visibility", JSON.stringify(next)); } catch {}
   };
+
+  const duplicateColumns = useMemo(() => [
+    { key: "name", label: "Name" },
+    { key: "mobile", label: "Mobile" },
+    { key: "primarySource", label: "Primary Source" },
+    { key: "owner", label: "Owner" },
+    { key: "matches", label: "Matches Existing Lead" },
+    { key: "reason", label: "Reason" },
+    { key: "createdAt", label: "Created" },
+  ], []);
+
+  const [visibleDupColumns, setVisibleDupColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem("dup_leads_col_visibility");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const handleDupColVisChange = (next) => {
+    setVisibleDupColumns(next);
+    try { localStorage.setItem("dup_leads_col_visibility", JSON.stringify(next)); } catch {}
+  };
+
+  const rejectedColumns = useMemo(() => [
+    { key: "name", label: "Name" },
+    { key: "mobile", label: "Mobile" },
+    { key: "email", label: "Email" },
+    { key: "status", label: "Status" },
+    { key: "owner", label: "Owner" },
+    { key: "rejectedOn", label: "Rejected On" },
+  ], []);
+
+  const [visibleRejectedColumns, setVisibleRejectedColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem("rejected_leads_col_visibility");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const handleRejectedColVisChange = (next) => {
+    setVisibleRejectedColumns(next);
+    try { localStorage.setItem("rejected_leads_col_visibility", JSON.stringify(next)); } catch {}
+  };
+
+  const campaignColumns = useMemo(() => [
+    { key: "name", label: "Name" },
+    { key: "mobile", label: "Mobile" },
+    { key: "email", label: "Email" },
+    { key: "platform", label: "Platform" },
+    { key: "adName", label: "Ad Name" },
+    { key: "moq", label: "MOQ" },
+    { key: "industry", label: "Industry" },
+    { key: "createdAt", label: "Created On" },
+  ], []);
+
+  const [visibleCampaignColumns, setVisibleCampaignColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem("campaign_leads_col_visibility");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const handleCampaignColVisChange = (next) => {
+    setVisibleCampaignColumns(next);
+    try { localStorage.setItem("campaign_leads_col_visibility", JSON.stringify(next)); } catch {}
+  };
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -396,10 +592,26 @@ export default function LeadsPage() {
     svStatuses: [],
     owners: [],
   });
-  const [leadStatusScopeRows, setLeadStatusScopeRows] = useState([]);
+  // Must hydrate from the same cache as `rows`. The status menu derives its counts
+  // from these rows and hides any status counting zero, so seeding `rows` alone left
+  // the table full but the menu empty with a 0 badge. The cache is only written when
+  // no filters are active, and in that case the scope rows are the same set as rows.
+  const [leadStatusScopeRows, setLeadStatusScopeRows] = useState(() => rows);
   const [leadStatusOptions, setLeadStatusOptions] = useState([]);
 
-  const [activeMainTab, setActiveMainTab] = useState('leads');
+  const [activeMainTab, setActiveMainTab] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("leads_active_tab");
+      if (saved) return saved;
+    } catch {}
+    return 'leads';
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("leads_active_tab", activeMainTab);
+    } catch {}
+  }, [activeMainTab]);
   const [viewMode, setViewMode] = useState("list");
   const [duplicateLeads, setDuplicateLeads] = useState([]);
   const [dupLoading, setDupLoading] = useState(false);
@@ -423,7 +635,15 @@ export default function LeadsPage() {
   const [rejectedLoading, setRejectedLoading] = useState(false);
   const [rejectedSaving, setRejectedSaving] = useState(false);
   const [rejectedError, setRejectedError] = useState('');
-  const [rejectedSearch, setRejectedSearch] = useState('');
+  const [rejectedFilters, setRejectedFilters] = useState({
+    search: "",
+    primary: "",
+    status: "",
+    svStatus: "",
+    owner: "",
+    quickDate: "",
+  });
+  const [rejectedFilterOpen, setRejectedFilterOpen] = useState(false);
   const [rejectedPage, setRejectedPage] = useState(1);
   const [rejectedPageSize, setRejectedPageSize] = useState(25);
 
@@ -449,6 +669,7 @@ export default function LeadsPage() {
 
   // Test form state
   const [campaignTestOpen, setCampaignTestOpen] = useState(false);
+  const [showAdGuideModal, setShowAdGuideModal] = useState(false);
   const [campaignTestLoading, setCampaignTestLoading] = useState(false);
   const [campaignTestForm, setCampaignTestForm] = useState({
     fullName: "",
@@ -509,6 +730,8 @@ export default function LeadsPage() {
   }, []);
 
   const [showCreate, setShowCreate] = useState(false);
+  // Flips once country-state-city has loaded so the geo dropdown memos recompute.
+  const [geoReady, setGeoReady] = useState(() => geoModule !== null);
   const [createWizardStep, setCreateWizardStep] = useState(0);
   const [createForm, setCreateForm] = useState(EMPTY_CREATE_FORM);
   const [createGroupMembers, setCreateGroupMembers] = useState([]);
@@ -644,27 +867,45 @@ export default function LeadsPage() {
     setCreateForm((prev) => ({ ...prev, secondarySource: "" }));
   }, [createForm.secondarySource, createSecondarySourceOptions, sourceOptionsLoaded]);
 
+  useEffect(() => {
+    if (!showCreate || geoReady) return;
+    let active = true;
+    loadGeoModule()
+      .then(() => {
+        if (active) setGeoReady(true);
+      })
+      .catch(() => {
+        // Leave the geo dropdowns empty rather than breaking the create wizard.
+      });
+    return () => {
+      active = false;
+    };
+  }, [showCreate, geoReady]);
+
   const createCountryIso = useMemo(
     () => getCountryIsoFromPhoneCode(createForm.countryCode),
-    [createForm.countryCode],
+    [createForm.countryCode, geoReady],
   );
 
   const createStateOptions = useMemo(
-    () => (createCountryIso ? State.getStatesOfCountry(createCountryIso) : []),
-    [createCountryIso],
+    () =>
+      createCountryIso && geoModule
+        ? geoModule.State.getStatesOfCountry(createCountryIso)
+        : [],
+    [createCountryIso, geoReady],
   );
 
   const createSelectedState = useMemo(
     () => findStateByValue(createCountryIso, createForm.state),
-    [createCountryIso, createForm.state],
+    [createCountryIso, createForm.state, geoReady],
   );
 
   const createDistrictOptions = useMemo(
     () =>
-      createCountryIso && createSelectedState?.isoCode
-        ? City.getCitiesOfState(createCountryIso, createSelectedState.isoCode)
+      createCountryIso && createSelectedState?.isoCode && geoModule
+        ? geoModule.City.getCitiesOfState(createCountryIso, createSelectedState.isoCode)
         : [],
-    [createCountryIso, createSelectedState],
+    [createCountryIso, createSelectedState, geoReady],
   );
 
   useEffect(() => {
@@ -714,11 +955,52 @@ export default function LeadsPage() {
   const [saving, setSaving] = useState(false);
   const [selectedLeadIds, setSelectedLeadIds] = useState(new Set());
 
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("leads_page_number");
+      if (saved) return parseInt(saved, 10) || 1;
+    } catch {}
+    return 1;
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("leads_page_number", page.toString());
+    } catch {}
+  }, [page]);
   const [pageSize, setPageSize] = useState(25);
 
-  const [sortField, setSortField] = useState(null);
-  const [sortOrder, setSortOrder] = useState("asc");
+  const [sortField, setSortField] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("leads_sort_field");
+      if (saved) return saved;
+    } catch {}
+    return "createdAt";
+  });
+
+  const [sortOrder, setSortOrder] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("leads_sort_order");
+      if (saved) return saved;
+    } catch {}
+    return "desc";
+  });
+
+  useEffect(() => {
+    try {
+      if (sortField) {
+        sessionStorage.setItem("leads_sort_field", sortField);
+      } else {
+        sessionStorage.removeItem("leads_sort_field");
+      }
+    } catch {}
+  }, [sortField]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("leads_sort_order", sortOrder);
+    } catch {}
+  }, [sortOrder]);
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -730,8 +1012,9 @@ export default function LeadsPage() {
   };
 
   const visibleRows = useMemo(() => {
-    if (!sortField) return rows;
-    return [...rows].sort((a, b) => {
+    const nonRejectedRows = rows.filter((row) => String(row.status || '').trim().toLowerCase() !== 'rejected');
+    if (!sortField) return nonRejectedRows;
+    return [...nonRejectedRows].sort((a, b) => {
       let valA = a[sortField];
       let valB = b[sortField];
 
@@ -834,17 +1117,60 @@ export default function LeadsPage() {
   }, [dupClampedPage]);
 
   const filteredRejectedLeads = useMemo(() => {
-    const term = String(rejectedSearch || "").trim().toLowerCase();
-    if (!term) return rejectedLeads;
-    return (Array.isArray(rejectedLeads) ? rejectedLeads : []).filter((row) => {
-      const id = String(row.leadId || row.enquiryId || row.id || "").toLowerCase();
-      const name = String(row.name || "").toLowerCase();
-      const mobile = String(row.mobile || "").toLowerCase();
-      const email = String(row.email || "").toLowerCase();
-      const owner = String(row.owner || row.ownerName || "").toLowerCase();
-      return id.includes(term) || name.includes(term) || mobile.includes(term) || email.includes(term) || owner.includes(term);
+    const searchTerm = String(rejectedFilters.search || "").trim().toLowerCase();
+    const primaryTerm = String(rejectedFilters.primary || "").trim().toLowerCase();
+    const statusTerm = String(rejectedFilters.status || "").trim().toLowerCase();
+    const ownerTerm = String(rejectedFilters.owner || "").trim().toLowerCase();
+    const quickDate = String(rejectedFilters.quickDate || "").trim().toLowerCase();
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfWeek = startOfToday - (6 * 24 * 60 * 60 * 1000);
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+    return (Array.isArray(rejectedLeads) ? rejectedLeads : []).filter((lead) => {
+      const searchable = [
+        lead?.leadId,
+        lead?.enquiryId,
+        lead?.id,
+        lead?.name,
+        lead?.mobile,
+        lead?.email,
+        lead?.owner,
+        lead?.ownerName,
+        lead?.status,
+        lead?.svStatus,
+      ]
+        .map((value) => String(value || "").toLowerCase())
+        .join(" ");
+
+      if (searchTerm && !searchable.includes(searchTerm)) return false;
+
+      if (primaryTerm) {
+        const sourceValue = String(lead?.secondarySource || lead?.primarySource || "").trim().toLowerCase();
+        if (!sourceValue.includes(primaryTerm)) return false;
+      }
+
+      if (statusTerm) {
+        const leadStatus = String(lead?.status || "").trim().toLowerCase();
+        if (!leadStatus.includes(statusTerm)) return false;
+      }
+
+      if (ownerTerm) {
+        const ownerValue = String(lead?.owner || lead?.ownerName || "").trim().toLowerCase();
+        if (!ownerValue.includes(ownerTerm)) return false;
+      }
+
+      if (quickDate) {
+        const createdAt = lead?.createdAt ? new Date(lead.createdAt).getTime() : 0;
+        if (!createdAt) return false;
+        if (quickDate === "today" && createdAt < startOfToday) return false;
+        if (quickDate === "weekly" && createdAt < startOfWeek) return false;
+        if (quickDate === "monthly" && createdAt < startOfMonth) return false;
+      }
+
+      return true;
     });
-  }, [rejectedLeads, rejectedSearch]);
+  }, [rejectedLeads, rejectedFilters]);
 
   const rejectedTotalRows = filteredRejectedLeads.length;
   const rejectedPageCount = Math.max(1, Math.ceil(rejectedTotalRows / Math.max(1, rejectedPageSize)));
@@ -862,7 +1188,7 @@ export default function LeadsPage() {
 
   useEffect(() => {
     setRejectedPage(1);
-  }, [rejectedSearch]);
+  }, [rejectedFilters.search]);
   const createFlowScope = useMemo(
     () => (
       role === "SUPER_ADMIN" || !actorInstitutionName
@@ -882,9 +1208,12 @@ export default function LeadsPage() {
     return map;
   }, [groupOptions]);
 
-  const loadLeads = async (nextFilters = filters) => {
-    setLoading(true);
+  const loadLeads = async (nextFilters = filters, { background = false } = {}) => {
+    // A background refresh keeps the cached rows on screen instead of swapping
+    // them for a spinner; only a cold load blocks the table.
+    if (!background) setLoading(true);
     setError("");
+    const isStillMounted = () => isMountedRef.current;
     try {
       const normalizeRows = (input) => {
         const rowsData = Array.isArray(input) ? input : [];
@@ -906,16 +1235,29 @@ export default function LeadsPage() {
         getLeads(nextFilters),
         scopePromise,
       ]);
-      setRows(normalizeRows(baseData));
+      const normalizedRows = normalizeRows(baseData);
+      if (!isStillMounted()) return;
+      setRows(normalizedRows);
       setLeadStatusScopeRows(normalizeRows(shouldLoadStatusScope ? (scopeData ?? baseData) : baseData));
       setSelectedLeadIds(new Set());
       setPage(1);
+      // Only cache the unfiltered view; a filtered result would be wrong to replay
+      // on next refresh, where filters may differ.
+      if (!hasActiveFilters(nextFilters)) {
+        writeCachedLeads(leadsCacheKey, normalizedRows);
+      }
     } catch (e) {
-      setRows([]);
-      setLeadStatusScopeRows([]);
+      if (!isStillMounted()) return;
+      // Keep whatever is on screen if a background refresh fails — blanking the
+      // table would be a regression versus just showing slightly stale rows.
+      if (!background) {
+        setRows([]);
+        setLeadStatusScopeRows([]);
+      }
       setError(extractApiErrorMessage(e, "Failed to load leads"));
     } finally {
-      setLoading(false);
+      // Runs even on the early returns above, so the spinner always clears.
+      if (isStillMounted()) setLoading(false);
     }
   };
 
@@ -930,7 +1272,7 @@ export default function LeadsPage() {
   };
 
   useEffect(() => {
-    loadLeads();
+    loadLeads(filters, { background: hydratedFromCache.current });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1150,6 +1492,7 @@ export default function LeadsPage() {
     });
 
     return statuses
+      .filter((status) => String(status || "").trim().toLowerCase() !== "rejected")
       .map((status) => ({
         status,
         count: countsByStatus.get(String(status || "").trim().toLowerCase()) || 0,
@@ -1195,6 +1538,24 @@ export default function LeadsPage() {
     setDupPage(1);
   };
 
+  const applyRejectedFilters = async () => {
+    setRejectedFilterOpen(false);
+    setRejectedPage(1);
+  };
+
+  const resetRejectedFilters = async () => {
+    setRejectedFilters({
+      search: "",
+      primary: "",
+      status: "",
+      svStatus: "",
+      owner: "",
+      quickDate: "",
+    });
+    setRejectedFilterOpen(false);
+    setRejectedPage(1);
+  };
+
   const exportDuplicateCsv = () => {
     const headers = [
       "Lead ID",
@@ -1204,6 +1565,7 @@ export default function LeadsPage() {
       "Status",
       "Owner",
       "Matched Lead",
+      "Reason",
       "Created Date",
     ];
     const body = filteredDuplicateLeads.map((row) => [
@@ -1214,6 +1576,7 @@ export default function LeadsPage() {
       row.status || "",
       row.owner || "",
       row.duplicateOfLeadName || row.duplicateOfLeadRef || "",
+      row.duplicateReason || "",
       row.createdAt || "",
     ]);
     const csv = [headers, ...body]
@@ -1235,6 +1598,7 @@ export default function LeadsPage() {
       "Status",
       "Owner",
       "Matched Lead",
+      "Reason",
       "Created Date",
     ];
     const escapeXml = (unsafe) =>
@@ -1259,6 +1623,7 @@ export default function LeadsPage() {
         <td>${escapeXml(row.status || "")}</td>
         <td>${escapeXml(row.owner || "")}</td>
         <td>${escapeXml(row.duplicateOfLeadName || row.duplicateOfLeadRef || "")}</td>
+        <td>${escapeXml(row.duplicateReason || "")}</td>
         <td>${escapeXml(row.createdAt || "")}</td>
       </tr>`,
       )
@@ -1312,6 +1677,7 @@ ${rowsHtml}
       "Status",
       "Owner",
       "Matched Lead",
+      "Reason",
       "Created Date",
     ]];
 
@@ -1323,6 +1689,7 @@ ${rowsHtml}
       row.status || "",
       row.owner || "",
       row.duplicateOfLeadName || row.duplicateOfLeadRef || "",
+      row.duplicateReason || "",
       row.createdAt || "",
     ]);
 
@@ -1518,6 +1885,7 @@ ${rowsHtml}
           leadId,
           matchedRef: result.matchedLeadRef,
           matchedName: result.matchedLeadName,
+          matchedReason: result.matchedLeadReason,
         });
       } else {
         setDuplicateLeads((prev) => prev.filter((l) => l.id !== leadId));
@@ -1548,7 +1916,14 @@ ${rowsHtml}
     setCampaignError('');
     try {
       const data = await getCampaignLeads();
-      setCampaignLeads(Array.isArray(data) ? data : []);
+      const rows = Array.isArray(data) ? data : [];
+      const sorted = [...rows].sort((a, b) => {
+        const bTime = new Date(b?.createdAt || 0).getTime() || 0;
+        const aTime = new Date(a?.createdAt || 0).getTime() || 0;
+        if (bTime !== aTime) return bTime - aTime;
+        return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+      });
+      setCampaignLeads(sorted);
     } catch (e) {
       setCampaignError('Failed to load campaign leads.');
     } finally {
@@ -1561,7 +1936,15 @@ ${rowsHtml}
     setRejectedError('');
     try {
       const data = await getLeads({ status: "Rejected" });
-      setRejectedLeads(Array.isArray(data) ? data : []);
+      const sorted = Array.isArray(data)
+        ? [...data].sort((a, b) => {
+            const aTime = new Date(a.updatedAt || a.createdAt || 0).getTime();
+            const bTime = new Date(b.updatedAt || b.createdAt || 0).getTime();
+            return bTime - aTime;
+          })
+        : [];
+      setRejectedLeads(sorted);
+      setRejectedPage(1);
     } catch (e) {
       setRejectedError('Failed to load rejected leads.');
     } finally {
@@ -1947,6 +2330,7 @@ ${rowsHtml}
         mobile: createForm.mobile.trim(),
         companyName: createForm.companyName.trim() || null,
         productType: createForm.productType.trim() || null,
+        variant: createForm.variant.trim() || null,
         primarySource: createForm.primarySource.trim(),
         secondarySource: createForm.secondarySource.trim() || null,
         tertiarySource: createForm.tertiarySource.trim() || null,
@@ -2211,10 +2595,11 @@ ${rowsHtml}
     try {
       const nextGroupId = resolveNextGroupIdForStatus(statusValue);
       const nextLead = await updateLeadRowStatus(statusLead.id, statusValue, nextGroupId);
+      let updatedLead = nextLead;
 
       // Update lead details with Attempted/Interested/Rejected data
       if (nextKey === "attempted") {
-        await updateLeadDetails(statusLead.id, {
+        const details = await updateLeadDetails(statusLead.id, {
           attemptedOpenReason: attemptedOpenReason || null,
           attemptedCallStatus: null,
           attemptedCallRemarks: attemptedCallRemarks || null,
@@ -2222,28 +2607,32 @@ ${rowsHtml}
           notAttemptedCallStatus: null,
           notAttemptedCallRemarks: null,
         });
+        updatedLead = { ...updatedLead, ...details };
       } else if (nextKey === "not attempted") {
-        await updateLeadDetails(statusLead.id, {
+        const details = await updateLeadDetails(statusLead.id, {
           notAttemptedCallStatus: notAttemptedCallStatus || null,
           notAttemptedCallRemarks: notAttemptedCallRemarks || null,
         });
+        updatedLead = { ...updatedLead, ...details };
       } else if (nextKey === "interested") {
-        await updateLeadDetails(statusLead.id, {
+        const details = await updateLeadDetails(statusLead.id, {
           interestedCallStatus: interestedCallStatus || null,
           interestedFollowUpDate: interestedFollowUpDate
             ? new Date(interestedFollowUpDate).toISOString()
             : null,
           interestedCallRemarks: interestedCallRemarks || null,
         });
+        updatedLead = { ...updatedLead, ...details };
       } else if (nextKey === "rejected") {
-        await updateLeadDetails(statusLead.id, {
+        const details = await updateLeadDetails(statusLead.id, {
           rejectedReason: rejectedReason || null,
           rejectedReasonSubtype: rejectedReasonSubtype || null,
         });
+        updatedLead = { ...updatedLead, ...details };
       }
 
-      setRows((prev) => promoteLeadToTop(prev, nextLead));
-      setLeadStatusScopeRows((prev) => promoteLeadToTop(prev, nextLead));
+      setRows((prev) => promoteLeadToTop(prev, updatedLead));
+      setLeadStatusScopeRows((prev) => promoteLeadToTop(prev, updatedLead));
       setShowStatusModal(false);
       setStatusLead(null);
       showSuccess("Lead status updated");
@@ -2821,28 +3210,30 @@ ${rowsHtml}
             <h2 className="leads-header-title mb-1" style={{ fontSize: "1.4rem", fontWeight: "700", color: "#0f172a" }}>Leads</h2>
             <p className="leads-header-subtitle text-muted mb-0" style={{ fontSize: "0.9rem" }}>Add, view and manage all your leads in one place.</p>
           </div>
-          <div className="d-flex align-items-center gap-2">
-            {role !== "EMPLOYEE" && (
+          {activeMainTab === 'leads' && (
+            <div className="d-flex align-items-center gap-2">
+              {role !== "EMPLOYEE" && (
+                <button
+                  className="btn btn-outline-primary d-flex align-items-center gap-2"
+                  style={{ borderColor: "#3b82f6", color: "#3b82f6", fontWeight: "600", padding: "10px 20px", borderRadius: "10px" }}
+                  onClick={() => navigate('/leads/import')}
+                >
+                  <i className="ti ti-upload" />
+                  Import Leads
+                </button>
+              )}
               <button
-                className="btn btn-outline-primary d-flex align-items-center gap-2"
-                style={{ borderColor: "#3b82f6", color: "#3b82f6", fontWeight: "600", padding: "10px 20px", borderRadius: "10px" }}
-                onClick={() => navigate('/leads/import')}
+                className="btn btn-primary create-lead-btn d-flex align-items-center gap-2"
+                style={{ backgroundColor: "#3b82f6", borderColor: "#3b82f6", fontWeight: "600", padding: "10px 20px", borderRadius: "10px" }}
+                onClick={openCreateModal}
+                disabled={!canCreateNewLead}
+                title={!canCreateNewLead ? "Your branch flow is assigned to a group outside your access scope." : ""}
               >
-                <i className="ti ti-upload" />
-                Import Leads
+                <i className="ti ti-plus" />
+                Create New Lead
               </button>
-            )}
-            <button
-              className="btn btn-primary create-lead-btn d-flex align-items-center gap-2"
-              style={{ backgroundColor: "#3b82f6", borderColor: "#3b82f6", fontWeight: "600", padding: "10px 20px", borderRadius: "10px" }}
-              onClick={openCreateModal}
-              disabled={!canCreateNewLead}
-              title={!canCreateNewLead ? "Your branch flow is assigned to a group outside your access scope." : ""}
-            >
-              <i className="ti ti-plus" />
-              Create New Lead
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       </div>
       <ul className="nav nav-tabs mb-1">
@@ -2865,7 +3256,6 @@ ${rowsHtml}
             )}
           </button>
         </li>
-        {role !== 'EMPLOYEE' && (
           <li className="nav-item">
             <button
               className={`nav-link ${activeMainTab === 'rejected' ? 'active' : ''}`}
@@ -2878,7 +3268,6 @@ ${rowsHtml}
               )}
             </button>
           </li>
-        )}
         <li className="nav-item">
           <button
             className={`nav-link ${activeMainTab === 'campaign' ? 'active' : ''}`}
@@ -2964,6 +3353,7 @@ ${rowsHtml}
                 exportExcel={exportExcel}
                 exportCsv={exportCsv}
                 exportPdf={exportPdf}
+                pageKey="leads"
               />
 
               {/* Layout view toggle */}
@@ -3020,7 +3410,7 @@ ${rowsHtml}
           {viewMode === "list" ? (
             <LeadListView
               pagedRows={pagedRows}
-              loading={loading}
+              loading={loading && rows.length === 0}
               selectedLeadIds={selectedLeadIds}
               toggleSelectAll={toggleSelectAll}
               toggleLeadSelection={toggleLeadSelection}
@@ -3041,7 +3431,7 @@ ${rowsHtml}
           ) : (
             <LeadGridView
               pagedRows={pagedRows}
-              loading={loading}
+              loading={loading && rows.length === 0}
               selectedLeadIds={selectedLeadIds}
               toggleLeadSelection={toggleLeadSelection}
               getStatusClass={getStatusClass}
@@ -3177,10 +3567,16 @@ ${rowsHtml}
                 Filters
               </button>
 
+              <ColumnVisibilityDropdown
+                columns={duplicateColumns}
+                visible={visibleDupColumns}
+                onChange={handleDupColVisChange}
+              />
               <LeadExportDropdown
                 exportExcel={exportDuplicateExcel}
                 exportCsv={exportDuplicateCsv}
                 exportPdf={exportDuplicatePdf}
+                pageKey="leads"
               />
                {/* <button
               className="btn btn-outline-filter d-flex align-items-center gap-2"
@@ -3205,6 +3601,7 @@ ${rowsHtml}
             primaryOptions={primaryOptions}
             resetFilters={resetDuplicateFilters}
             applyFilters={applyDuplicateFilters}
+            showStatus={false}
           />
 
           {dupError && <div className="alert alert-danger py-2">{dupError}</div>}
@@ -3230,12 +3627,13 @@ ${rowsHtml}
                 <thead>
                   <tr>
                     <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", width: 50 }}>#</th>
-                    <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Name</th>
-                    <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Mobile</th>
-                    <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Primary Source</th>
-                    <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Owner</th>
-                    <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Matches Existing Lead</th>
-                    <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Created</th>
+                    {visibleDupColumns.name !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Name</th>}
+                    {visibleDupColumns.mobile !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Mobile</th>}
+                    {visibleDupColumns.primarySource !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Primary Source</th>}
+                    {visibleDupColumns.owner !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Owner</th>}
+                    {visibleDupColumns.matches !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", width: 240, minWidth: 200, whiteSpace: "normal", wordBreak: "break-word" }}>Matches Existing Lead</th>}
+                    {visibleDupColumns.reason !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Reason</th>}
+                    {visibleDupColumns.createdAt !== false && <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Created</th>}
                     <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", width: 80 }}>Actions</th>
                   </tr>
                 </thead>
@@ -3243,26 +3641,40 @@ ${rowsHtml}
                   {dupPagedRows.map((lead, idx) => (
                     <tr key={lead.id}>
                       <td className="text-muted" style={{ fontSize: "0.9rem" }}>{dupPageOffset + idx + 1}</td>
-                      <td className="fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>{lead.name || "—"}</td>
-                      <td style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.mobile || "—"}</td>
-                      <td style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.primarySource || lead.secondarySource || "—"}</td>
-                      <td style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.owner || "—"}</td>
-                      <td style={{ fontSize: "0.9rem" }}>
-                        {lead.duplicateOfLeadRef || lead.duplicateOfLeadName ? (
-                          <span className="small text-danger d-inline-flex align-items-center">
-                            <i className="ti ti-alert-circle me-1" />
-                            {lead.duplicateOfLeadName || '—'}
-                            {lead.duplicateOfLeadRef && (
-                              <span className="text-muted ms-1">({lead.duplicateOfLeadRef})</span>
-                            )}
-                          </span>
-                        ) : (
-                          <span className="badge bg-warning text-dark">Duplicate</span>
-                        )}
-                      </td>
-                      <td className="text-muted" style={{ fontSize: "0.9rem" }}>
-                        {formatCreatedOn(lead.createdAt)}
-                      </td>
+                      {visibleDupColumns.name !== false && <td className="fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>{lead.name || "—"}</td>}
+                      {visibleDupColumns.mobile !== false && <td style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.mobile || "—"}</td>}
+                      {visibleDupColumns.primarySource !== false && <td style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.primarySource || lead.secondarySource || "—"}</td>}
+                      {visibleDupColumns.owner !== false && <td style={{ fontSize: "0.9rem", color: "#475569" }}>{lead.owner || "—"}</td>}
+                      {visibleDupColumns.matches !== false && (
+                        <td style={{ fontSize: "0.9rem", width: 240, minWidth: 200, whiteSpace: "normal", wordBreak: "break-word" }}>
+                          {lead.duplicateOfLeadRef || lead.duplicateOfLeadName ? (
+                            <span
+                              className="small text-danger d-inline-flex align-items-start"
+                              style={{ flexWrap: "wrap", wordBreak: "break-word", rowGap: 2 }}
+                            >
+                              <i className="ti ti-alert-circle me-1" style={{ flexShrink: 0, marginTop: 2 }} />
+                              <span>
+                                {lead.duplicateOfLeadName || '—'}
+                                {lead.duplicateOfLeadRef && (
+                                  <span className="text-muted ms-1">({lead.duplicateOfLeadRef})</span>
+                                )}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="badge bg-warning text-dark">Duplicate</span>
+                          )}
+                        </td>
+                      )}
+                      {visibleDupColumns.reason !== false && (
+                        <td style={{ fontSize: "0.9rem", color: "#475569" }}>
+                          {lead.duplicateReason || "—"}
+                        </td>
+                      )}
+                      {visibleDupColumns.createdAt !== false && (
+                        <td className="text-muted" style={{ fontSize: "0.9rem" }}>
+                          {formatCreatedOn(lead.createdAt)}
+                        </td>
+                      )}
                       <td>
                         <div className="dropdown">
                           <button
@@ -3393,13 +3805,6 @@ ${rowsHtml}
 
               <div className="d-flex align-items-center gap-2 flex-wrap">
                 <button
-                  className="btn btn-outline-primary d-flex align-items-center gap-2"
-                  style={{ height: 42, padding: '0 18px', borderRadius: 10, fontWeight: '500', fontSize: '0.9rem' }}
-                  onClick={() => setCampaignTestOpen(true)}
-                >
-                  <i className="ti ti-plus" /> Test Lead Form
-                </button>
-                <button
                   className={`btn d-flex align-items-center gap-2 ${
                     campaignFilters.platform || campaignFilters.adName
                       ? "btn-primary"
@@ -3412,10 +3817,16 @@ ${rowsHtml}
                   Filter
                   {(campaignFilters.platform || campaignFilters.adName) && " (Active)"}
                 </button>
+                <ColumnVisibilityDropdown
+                  columns={campaignColumns}
+                  visible={visibleCampaignColumns}
+                  onChange={handleCampaignColVisChange}
+                />
                 <LeadExportDropdown
                   exportExcel={exportCampaignExcel}
                   exportCsv={exportCampaignCsv}
                   exportPdf={exportCampaignPdf}
+                  pageKey="leads"
                 />
                 {campaignSelectedIds.size > 0 && (
                   <button
@@ -3460,14 +3871,14 @@ ${rowsHtml}
                         />
                       </th>
                       <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem', width: 50 }}>#</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Name</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Mobile</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Email</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Platform</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Ad Name</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>MOQ</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Industry</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Created On</th>
+                      {visibleCampaignColumns.name !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Name</th>}
+                      {visibleCampaignColumns.mobile !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Mobile</th>}
+                      {visibleCampaignColumns.email !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Email</th>}
+                      {visibleCampaignColumns.platform !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Platform</th>}
+                      {visibleCampaignColumns.adName !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Ad Name</th>}
+                      {visibleCampaignColumns.moq !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>MOQ</th>}
+                      {visibleCampaignColumns.industry !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Industry</th>}
+                      {visibleCampaignColumns.createdAt !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Created On</th>}
                       <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem', width: 80 }}>Actions</th>
                     </tr>
                   </thead>
@@ -3489,36 +3900,50 @@ ${rowsHtml}
                             />
                           </td>
                           <td className="text-muted" style={{ fontSize: '0.9rem' }}>{idx + 1}</td>
-                          <td className="fw-semibold" style={{ color: '#1e293b', fontSize: '0.9rem', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.fullName || 'Ad Lead'}</td>
-                          <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'nowrap' }}>
-                            <div className="d-flex align-items-center gap-2">
-                              <span>{lead.phone || '—'}</span>
-                              {lead.phone && (
-                                <a
-                                  className="btn-phone-call d-flex align-items-center justify-content-center"
-                                  href={`tel:${lead.phone}`}
-                                  style={{ width: 28, height: 28, borderRadius: "50%", border: "1px solid #e2e8f0", color: "#64748b", backgroundColor: "#fff" }}
-                                >
-                                  <PhoneGlyph size={11} />
-                                </a>
-                              )}
-                            </div>
-                          </td>
-                          <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.email || '—'}</td>
-                          <td style={{ fontSize: '0.9rem', whiteSpace: 'normal' }}>
-                            <span className="d-inline-flex align-items-center gap-1">
-                              <i className={`ti ${srcIcon}`} style={{ color: srcColor, fontSize: '1rem' }} />
-                              <span style={{ color: '#475569' }}>
-                                {isFb ? 'Facebook' : isIg ? 'Instagram' : (lead.platform || 'Meta')}
+                          {visibleCampaignColumns.name !== false && <td className="fw-semibold" style={{ color: '#1e293b', fontSize: '0.9rem', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.fullName || 'Ad Lead'}</td>}
+                          {visibleCampaignColumns.mobile !== false && (
+                            <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'nowrap' }}>
+                              <div className="d-flex align-items-center gap-2">
+                                <span>{lead.phone || '—'}</span>
+                                {lead.phone && (
+                                  <a
+                                    className="btn-phone-call d-flex align-items-center justify-content-center"
+                                    href={`tel:${lead.phone}`}
+                                    style={{ width: 28, height: 28, borderRadius: "50%", border: "1px solid #e2e8f0", color: "#64748b", backgroundColor: "#fff" }}
+                                  >
+                                    <PhoneGlyph size={11} />
+                                  </a>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                          {visibleCampaignColumns.email !== false && <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.email || '—'}</td>}
+                          {visibleCampaignColumns.platform !== false && (
+                            <td style={{ fontSize: '0.9rem', whiteSpace: 'normal' }}>
+                              <span className="d-inline-flex align-items-center gap-1">
+                                <i className={`ti ${srcIcon}`} style={{ color: srcColor, fontSize: '1rem' }} />
+                                <span style={{ color: '#475569' }}>
+                                  {isFb ? 'Facebook' : isIg ? 'Instagram' : (lead.platform || 'Meta')}
+                                </span>
                               </span>
-                            </span>
-                          </td>
-                          <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.adName || '—'}</td>
-                          <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'normal' }}>{lead.moq || '—'}</td>
-                          <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.industry || '—'}</td>
-                          <td className="text-muted" style={{ fontSize: '0.9rem', whiteSpace: 'normal' }}>
-                            {lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : '—'}
-                          </td>
+                            </td>
+                          )}
+                          {visibleCampaignColumns.adName !== false && <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.adName || '—'}</td>}
+                          {visibleCampaignColumns.moq !== false && <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'normal' }}>{lead.moq || '—'}</td>}
+                          {visibleCampaignColumns.industry !== false && <td style={{ fontSize: '0.9rem', color: '#475569', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lead.industry || '—'}</td>}
+                          {visibleCampaignColumns.createdAt !== false && (
+                            <td className="text-muted" style={{ fontSize: '0.9rem', whiteSpace: 'normal' }}>
+                              {lead.createdAt
+                                ? new Date(lead.createdAt).toLocaleString(undefined, {
+                                    year: "numeric",
+                                    month: "2-digit",
+                                    day: "2-digit",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : '—'}
+                            </td>
+                          )}
                           <td>
                             <div className="dropdown">
                               <button
@@ -3587,7 +4012,7 @@ ${rowsHtml}
                   </label>
                   <select
                     className="form-select"
-                    style={{ height: 42, borderRadius: 8 }}
+                    style={{ height: 42, borderRadius: 8, paddingTop: 0, paddingBottom: 0 }}
                     value={campaignFilters.platform}
                     onChange={(e) =>
                       setCampaignFilters((prev) => ({ ...prev, platform: e.target.value }))
@@ -3606,7 +4031,7 @@ ${rowsHtml}
                   </label>
                   <select
                     className="form-select"
-                    style={{ height: 42, borderRadius: 8 }}
+                    style={{ height: 42, borderRadius: 8, paddingTop: 0, paddingBottom: 0 }}
                     value={campaignFilters.adName}
                     onChange={(e) =>
                       setCampaignFilters((prev) => ({ ...prev, adName: e.target.value }))
@@ -3646,7 +4071,7 @@ ${rowsHtml}
       )}
 
       {/* ── Rejected Leads Tab ────────────────────────────────────────────────── */}
-      {activeMainTab === 'rejected' && role !== 'EMPLOYEE' && (
+      {activeMainTab === 'rejected' && (
         <div className="leads-page-body">
           <div className="leads-controls-bar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
             <div className="position-relative" style={{ width: '100%', maxWidth: 340 }}>
@@ -3656,16 +4081,34 @@ ${rowsHtml}
                 className="form-control"
                 style={{ paddingLeft: 36, borderRadius: 10, fontSize: '0.9rem', border: '1px solid #e2e8f0', height: 42 }}
                 placeholder="Search rejected leads..."
-                value={rejectedSearch}
-                onChange={(e) => setRejectedSearch(e.target.value)}
+                value={rejectedFilters.search}
+                onChange={(e) => {
+                  setRejectedPage(1);
+                  setRejectedFilters((prev) => ({ ...prev, search: e.target.value }));
+                }}
               />
             </div>
 
             <div className="d-flex align-items-center gap-2 flex-wrap">
+              <button
+                className={`btn btn-outline-filter d-flex align-items-center gap-2 ${rejectedFilterOpen ? 'active' : ''}`}
+                style={{ height: 42, padding: "0 18px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem" }}
+                onClick={() => setRejectedFilterOpen((prev) => !prev)}
+              >
+                <i className="ti ti-filter" style={{ fontSize: "1rem" }} />
+                Filters
+              </button>
+
+              <ColumnVisibilityDropdown
+                columns={rejectedColumns}
+                visible={visibleRejectedColumns}
+                onChange={handleRejectedColVisChange}
+              />
               <LeadExportDropdown
                 exportExcel={exportRejectedExcel}
                 exportCsv={exportRejectedCsv}
                 exportPdf={exportRejectedPdf}
+                pageKey="leads"
               />
               {/* <button
                 className="btn btn-outline-filter d-flex align-items-center gap-2"
@@ -3676,6 +4119,22 @@ ${rowsHtml}
               </button> */}
             </div>
           </div>
+
+          <LeadFilters
+            filterOpen={rejectedFilterOpen}
+            filters={rejectedFilters}
+            setFilters={(updater) => {
+              setRejectedPage(1);
+              setRejectedFilters((prev) => (
+                typeof updater === "function" ? updater(prev) : updater
+              ));
+            }}
+            leadFilters={leadFilters}
+            primaryOptions={primaryOptions}
+            resetFilters={resetRejectedFilters}
+            applyFilters={applyRejectedFilters}
+            showStatus={false}
+          />
 
           {rejectedError && <div className="alert alert-danger py-2">{rejectedError}</div>}
 
@@ -3698,36 +4157,48 @@ ${rowsHtml}
                 <table className="table table-hover align-middle leads-table mb-0">
                   <thead>
                     <tr>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>S.No</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Name</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Mobile</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Email</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Status</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Owner</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Created</th>
-                      <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem', width: 100 }}>Actions</th>
+                      <th className="text-muted col-index" style={{ fontWeight: '600', fontSize: '0.85rem' }}>S.No</th>
+                      {visibleRejectedColumns.name !== false && <th className="text-muted col-name" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Name</th>}
+                      {visibleRejectedColumns.mobile !== false && <th className="text-muted col-mobile" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Mobile</th>}
+                      {visibleRejectedColumns.email !== false && <th className="text-muted" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Email</th>}
+                      {visibleRejectedColumns.status !== false && <th className="text-muted col-status" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Status</th>}
+                      {visibleRejectedColumns.owner !== false && <th className="text-muted col-owner" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Owner</th>}
+                      {visibleRejectedColumns.rejectedOn !== false && <th className="text-muted col-date" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Rejected On</th>}
+                      <th className="text-muted col-actions" style={{ fontWeight: '600', fontSize: '0.85rem' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rejectedPagedRows.map((row, index) => (
                       <tr key={row.id || row.leadId || row.enquiryId}>
-                        <td className="fw-semibold" style={{ color: "#1e293b", fontSize: "0.9rem" }}>
+                        <td className="fw-semibold col-index" style={{ color: "#1e293b", fontSize: "0.9rem" }}>
                           {(rejectedClampedPage - 1) * rejectedPageSize + index + 1}
                         </td>
-                        <td style={{ fontSize: "0.9rem" }}>
-                          <a href={`/leads/${row.id}`} className="link-default fw-semibold" style={{ color: "#3b82f6" }}>
-                            {row.name || "-"}
-                          </a>
-                        </td>
-                        <td style={{ fontSize: "0.9rem" }}>{row.mobile || "-"}</td>
-                        <td style={{ fontSize: "0.9rem" }}>{row.email || "-"}</td>
-                        <td>
-                          <span className="badge bg-danger">Rejected</span>
-                        </td>
-                        <td style={{ fontSize: "0.9rem" }}>{row.owner || row.ownerName || "-"}</td>
-                        <td style={{ fontSize: "0.9rem" }}>{row.createdAt ? new Date(row.createdAt).toLocaleString() : "-"}</td>
-                        <td>
+                        {visibleRejectedColumns.name !== false && (
+                          <td className="col-name" style={{ fontSize: "0.9rem" }}>
+                            <a href={`/leads/${row.id}`} className="link-default fw-semibold" style={{ color: "#3b82f6" }}>
+                              {row.name || "-"}
+                            </a>
+                          </td>
+                        )}
+                        {visibleRejectedColumns.mobile !== false && <td className="col-mobile" style={{ fontSize: "0.9rem" }}>{row.mobile || "-"}</td>}
+                        {visibleRejectedColumns.email !== false && <td style={{ fontSize: "0.9rem" }}>{row.email || "-"}</td>}
+                        {visibleRejectedColumns.status !== false && (
+                          <td className="col-status">
+                            <span className="badge bg-danger">Rejected</span>
+                          </td>
+                        )}
+                        {visibleRejectedColumns.owner !== false && <td className="col-owner" style={{ fontSize: "0.9rem" }}>{row.owner || row.ownerName || "-"}</td>}
+                        {visibleRejectedColumns.rejectedOn !== false && <td className="col-date" style={{ fontSize: "0.9rem" }}>{(row.updatedAt || row.createdAt) ? new Date(row.updatedAt || row.createdAt).toLocaleString() : "-"}</td>}
+                        <td className="col-actions">
                           <div className="d-flex gap-2">
+                            <button
+                              className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center"
+                              style={{ borderRadius: 8, width: 32, height: 32, padding: 0 }}
+                              onClick={() => navigate(`/leads/${row.id}`)}
+                              title="Edit"
+                            >
+                              <i className="ti ti-pencil" />
+                            </button>
                             <button
                               className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center"
                               style={{ borderRadius: 8, width: 32, height: 32, padding: 0 }}
@@ -4039,7 +4510,7 @@ ${rowsHtml}
                     </div>
                   </div>
                 </div>
-                <div className="modal-footer">
+                <div className="modal-footer" style={{ gap: 10 }}>
                   <button className="btn btn-light" onClick={() => setCampaignTestOpen(false)}>
                     Cancel
                   </button>
@@ -4352,6 +4823,22 @@ ${rowsHtml}
                                 setCreateForm((prev) => ({ ...prev, productType: e.target.value }))
                               }
                               placeholder="e.g. Visiting Card, Zipper pouch, Poster, etc"
+                              rows="2"
+                              style={{ resize: "vertical" }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="col-12">
+                          <div className="lead-form-field">
+                            <label className="form-label">Variant Type</label>
+                            <textarea
+                              className="form-control"
+                              value={createForm.variant}
+                              onChange={(e) =>
+                                setCreateForm((prev) => ({ ...prev, variant: e.target.value }))
+                              }
+                              placeholder="e.g. Size, Color, Material, etc"
                               rows="2"
                               style={{ resize: "vertical" }}
                             />
@@ -4796,7 +5283,7 @@ ${rowsHtml}
                      </div>
                    )}
                  </div>
-                 <div className="modal-footer">
+                 <div className="modal-footer" style={{ gap: 10 }}>
                    <button
                      className="btn btn-light"
                      onClick={() => {
@@ -5076,6 +5563,9 @@ ${rowsHtml}
                     {dupWarnLead.duplicateOfLeadRef && (
                       <span className="text-muted ms-2">({dupWarnLead.duplicateOfLeadRef})</span>
                     )}
+                    {dupWarnLead.duplicateReason && (
+                      <div className="text-muted small mt-1">{dupWarnLead.duplicateReason}</div>
+                    )}
                   </div>
                   <p className="text-muted small mb-0">
                     It has been moved to the <strong>Duplicates</strong> tab. You can review,
@@ -5123,6 +5613,9 @@ ${rowsHtml}
                     <strong>{convertConfirm.matchedName || '—'}</strong>
                     {convertConfirm.matchedRef && (
                       <span className="text-muted ms-2">({convertConfirm.matchedRef})</span>
+                    )}
+                    {convertConfirm.matchedReason && (
+                      <div className="text-muted small mt-1">{convertConfirm.matchedReason}</div>
                     )}
                   </div>
                   <p className="text-muted small mb-0">
@@ -5317,3 +5810,4 @@ ${rowsHtml}
     </div></div>
   );
 }
+

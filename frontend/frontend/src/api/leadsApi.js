@@ -493,13 +493,31 @@ export async function recordPayment(paymentData) {
   return response?.data || {}
 }
 
-export async function createRazorpayOrder(orderData) {
-  const response = await api.post('/api/payments/create-order', orderData)
+export async function createPaymentLink(linkData) {
+  const response = await api.post('/api/payment-links', linkData)
   return response?.data || {}
 }
 
-export async function verifyRazorpayPayment(verificationData) {
-  const response = await api.post('/api/payments/verify', verificationData)
+export async function getPaymentLinkStatus(token) {
+  const response = await api.get(`/api/payment-links/${token}/status`)
+  return response?.data || {}
+}
+
+export async function getPublicPaymentLink(token) {
+  const response = await api.get(`/api/payment-links/public/${token}`)
+  return response?.data || {}
+}
+
+export async function submitPaymentLinkReceipt(token, { amount, paymentMethod, referenceNo, paymentAccountId, receipt }) {
+  const formData = new FormData()
+  formData.append('amount', amount)
+  formData.append('paymentMethod', paymentMethod)
+  formData.append('referenceNo', referenceNo)
+  if (paymentAccountId) formData.append('paymentAccountId', paymentAccountId)
+  formData.append('receipt', receipt)
+  const response = await api.post(`/api/payment-links/public/${token}/receipt`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
   return response?.data || {}
 }
 

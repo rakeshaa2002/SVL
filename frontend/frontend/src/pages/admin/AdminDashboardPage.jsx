@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { loadLegacyUiScripts } from "../../utils/loadLegacyUiScripts";
@@ -9,6 +9,7 @@ import StatCard from "../../components/admin/StatCard";
 import dashboardService from "../../services/dashboardService";
 import { dashboardData } from "../../mock/dashboardData";
 import { useAuth } from "../../context/AuthContext";
+import EmployeeAvatar from "../../components/common/EmployeeAvatar";
 
 const employeeBadgeClasses = [
   "badge-secondary-transparent",
@@ -22,15 +23,12 @@ function getEmployeeBadgeClass(index) {
   return employeeBadgeClasses[index % employeeBadgeClasses.length];
 }
 
-function getAvatarSrc(avatar) {
-  return avatar || "/assets/img/profiles/avatar-31.jpg";
-}
-
 export default function AdminDashboardPage() {
   const { user } = useAuth();
+  const [attendancePeriod, setAttendancePeriod] = useState("Today");
   const { data: queryData, isLoading, error, refetch } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: dashboardService.getDashboard,
+    queryKey: ["dashboard", attendancePeriod],
+    queryFn: () => dashboardService.getDashboard(attendancePeriod),
     placeholderData: dashboardData,
     keepPreviousData: true,
   });
@@ -181,10 +179,10 @@ export default function AdminDashboardPage() {
 
         // Use live data if available, otherwise fallback to placeholders
         const overview = attendanceOverview;
-        const lateVal = overview ? overview.latePercentage : 21;
-        const presentVal = overview ? overview.presentPercentage : 59;
-        const permissionVal = overview ? overview.permissionPercentage : 2;
-        const absentVal = overview ? overview.absentPercentage : 15;
+        const lateVal = overview ? overview.latePercentage : 0;
+        const presentVal = overview ? overview.presentPercentage : 0;
+        const permissionVal = overview ? overview.permissionPercentage : 0;
+        const absentVal = overview ? overview.absentPercentage : 0;
 
         attendanceChart = new window.Chart(ctx, {
           type: "doughnut",
@@ -385,11 +383,18 @@ export default function AdminDashboardPage() {
           <div className="card-body d-flex align-items-center justify-content-between flex-wrap pb-2 pt-2">
             <div className="d-flex align-items-center mb-3 mt-2">
               <span className="avatar avatar-xl flex-shrink-0" style={{ border: "3px solid rgba(255, 255, 255, 0.2)", borderRadius: "50%", boxShadow: "0 8px 16px rgba(0, 0, 0, 0.15)" }}>
-                <img src={welcomeAvatar} className="rounded-circle" alt={welcomeName} />
+                <img 
+                  src={welcomeAvatar} 
+                  className="rounded-circle" 
+                  alt={welcomeName} 
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = "/assets/img/profiles/avatar-12.jpg";
+                  }}
+                />
               </span>
               <div className="ms-3 text-white">
-                <h3 className="mb-2 text-white" style={{ fontWeight: "700", display: "flex", alignItems: "center" }}>Welcome Back, {welcomeName} <a href="javascript:void(0);" className="edit-icon"><i className="ti ti-edit fs-14" /></a></h3>
-                <p className="mb-0" style={{ color: "rgba(255, 255, 255, 0.85)" }}>You have <span className="text-info fw-semibold text-decoration-underline" style={{ color: "#38bdf8" }}>{data.welcome.pendingApprovals}</span> Pending Approvals &amp; <span className="text-info fw-semibold text-decoration-underline" style={{ color: "#38bdf8" }}>{data.welcome.leaveRequests}</span> Leave Requests</p>
+                <h3 className="mb-0 text-white" style={{ fontWeight: "700", display: "flex", alignItems: "center" }}>Welcome Back, {welcomeName}</h3>
               </div>
             </div>
             
@@ -602,7 +607,7 @@ export default function AdminDashboardPage() {
               </>
             );
           })()}
-          <a href="attendance-report.php" className="btn btn-light btn-md w-100">View All Attendance</a>
+          <Link to="/attendance-report" className="btn btn-light btn-md w-100">View All Attendance</Link>
         </div>
       </div>
     </div>
@@ -708,17 +713,17 @@ export default function AdminDashboardPage() {
           <h5 className="mb-2">Attendance Overview</h5>
           <div className="dropdown mb-2">
             <a href="javascript:void(0);" className="btn btn-white border btn-sm d-inline-flex align-items-center" data-bs-toggle="dropdown">
-              <i className="ti ti-calendar me-1" />Today
+              <i className="ti ti-calendar me-1" />{attendancePeriod}
             </a>
             <ul className="dropdown-menu  dropdown-menu-end p-3">
               <li>
-                <a href="javascript:void(0);" className="dropdown-item rounded-1">This Month</a>
+                <a href="javascript:void(0);" className="dropdown-item rounded-1" onClick={() => setAttendancePeriod("This Month")}>This Month</a>
               </li>
               <li>
-                <a href="javascript:void(0);" className="dropdown-item rounded-1">This Week</a>
+                <a href="javascript:void(0);" className="dropdown-item rounded-1" onClick={() => setAttendancePeriod("This Week")}>This Week</a>
               </li>
               <li>
-                <a href="javascript:void(0);" className="dropdown-item rounded-1">Today</a>
+                <a href="javascript:void(0);" className="dropdown-item rounded-1" onClick={() => setAttendancePeriod("Today")}>Today</a>
               </li>
             </ul>
           </div>
@@ -726,11 +731,11 @@ export default function AdminDashboardPage() {
         <div className="card-body">
           {(() => {
             const overview = data.attendanceOverview;
-            const totalCount = overview ? overview.totalCount : 120;
-            const presentPct = overview ? overview.presentPercentage : 59;
-            const latePct = overview ? overview.latePercentage : 21;
-            const permissionPct = overview ? overview.permissionPercentage : 2;
-            const absentPct = overview ? overview.absentPercentage : 15;
+            const totalCount = overview ? overview.totalCount : 0;
+            const presentPct = overview ? overview.presentPercentage : 0;
+            const latePct = overview ? overview.latePercentage : 0;
+            const permissionPct = overview ? overview.permissionPercentage : 0;
+            const absentPct = overview ? overview.absentPercentage : 0;
             const absentees = overview?.absentees || [];
             const visibleAbsentees = absentees.slice(0, 4);
             const extraAbsentees = absentees.length > 4 ? absentees.length - 4 : 0;
@@ -760,33 +765,7 @@ export default function AdminDashboardPage() {
                   <p className="f-13 mb-2"><i className="ti ti-circle-filled text-danger me-1" />Absent</p>
                   <p className="f-13 fw-medium text-gray-9 mb-2">{absentPct}%</p>
                 </div>
-                <div className="bg-light br-5 box-shadow-xs p-2 pb-0 d-flex align-items-center justify-content-between flex-wrap">
-                  <div className="d-flex align-items-center">
-                    <p className="mb-2 me-2">Total Absenties</p>
-                    {absentees.length > 0 ? (
-                      <div className="avatar-list-stacked avatar-group-sm mb-2">
-                        {visibleAbsentees.map((ab, idx) => (
-                          <span key={idx} className="avatar avatar-rounded">
-                            <img
-                              className="border border-white"
-                              src={ab.avatar || "/assets/img/profiles/avatar-31.jpg"}
-                              alt={ab.name}
-                              title={ab.name}
-                            />
-                          </span>
-                        ))}
-                        {extraAbsentees > 0 && (
-                          <a className="avatar bg-primary avatar-rounded text-fixed-white fs-10" href="javascript:void(0);">
-                            +{extraAbsentees}
-                          </a>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-muted small mb-2">None today</span>
-                    )}
-                  </div>
-                  <a href="/leaves" className="fs-13 link-primary text-decoration-underline mb-2">View Details</a>
-                </div>
+                {/* Removed absentees stack and view details link */}
               </>
             );
           })()}
@@ -818,13 +797,12 @@ export default function AdminDashboardPage() {
                     <tr key={employee.employeeId ?? `${employee.employeeName}-${index}`}>
                       <td>
                         <div className="d-flex align-items-center">
-                          <Link to="/employees" className="avatar">
-                            <img
-                              src={getAvatarSrc(employee.avatar)}
-                              className="img-fluid rounded-circle"
-                              alt={employee.employeeName || "Employee"}
-                            />
-                          </Link>
+                          <EmployeeAvatar
+                            to="/employees"
+                            src={employee.avatar}
+                            name={employee.employeeName}
+                            imgClassName="img-fluid rounded-circle"
+                          />
                           <div className="ms-2">
                             <h6 className="fw-medium mb-1">
                               <Link to="/employees">{employee.employeeName || "Employee"}</Link>
@@ -875,13 +853,11 @@ export default function AdminDashboardPage() {
                   >
                     <div className="d-flex align-items-center justify-content-between">
                       <div className="d-flex align-items-center">
-                        <Link to="/employees" className="avatar">
-                          <img
-                            src={getAvatarSrc(birthday.avatar)}
-                            className="rounded-circle"
-                            alt={birthday.employeeName || "Employee"}
-                          />
-                        </Link>
+                        <EmployeeAvatar
+                          to="/employees"
+                          src={birthday.avatar}
+                          name={birthday.employeeName}
+                        />
                         <div className="ms-2 overflow-hidden">
                           <h6 className="fs-medium mb-1">{birthday.employeeName || "Employee"}</h6>
                           <p className="fs-13 mb-0">{birthday.designation || "Employee"}</p>
@@ -933,7 +909,7 @@ export default function AdminDashboardPage() {
                     <span className="fs-12">No of Openings : 25 </span>
                   </div>
                 </div>
-                <a href="javascript:void(0);" className="btn btn-light btn-sm p-0 btn-icon d-flex align-items-center justify-content-center"><i className="ti ti-edit" /></a>
+                <a href="javascript:void(0);" className="btn btn-light btn-sm p-0 btn-icon d-flex align-items-center justify-content-center d-inline-flex gap-1"><i className="ti ti-edit" /><span>Edit</span></a>
               </div>
               <div className="d-flex align-items-center justify-content-between mb-4">
                 <div className="d-flex align-items-center">
@@ -945,7 +921,7 @@ export default function AdminDashboardPage() {
                     <span className="fs-12">No of Openings : 20 </span>
                   </div>
                 </div>
-                <a href="javascript:void(0);" className="btn btn-light btn-sm p-0 btn-icon d-flex align-items-center justify-content-center"><i className="ti ti-edit" /></a>
+                <a href="javascript:void(0);" className="btn btn-light btn-sm p-0 btn-icon d-flex align-items-center justify-content-center d-inline-flex gap-1"><i className="ti ti-edit" /><span>Edit</span></a>
               </div>
               <div className="d-flex align-items-center justify-content-between mb-4">
                 <div className="d-flex align-items-center">
@@ -957,7 +933,7 @@ export default function AdminDashboardPage() {
                     <span className="fs-12">No of Openings : 30 </span>
                   </div>
                 </div>
-                <a href="javascript:void(0);" className="btn btn-light btn-sm p-0 btn-icon d-flex align-items-center justify-content-center"><i className="ti ti-edit" /></a>
+                <a href="javascript:void(0);" className="btn btn-light btn-sm p-0 btn-icon d-flex align-items-center justify-content-center d-inline-flex gap-1"><i className="ti ti-edit" /><span>Edit</span></a>
               </div>
               <div className="d-flex align-items-center justify-content-between mb-0">
                 <div className="d-flex align-items-center">
@@ -969,7 +945,7 @@ export default function AdminDashboardPage() {
                     <span className="fs-12">No of Openings : 40 </span>
                   </div>
                 </div>
-                <a href="javascript:void(0);" className="btn btn-light btn-sm p-0 btn-icon d-flex align-items-center justify-content-center"><i className="ti ti-edit" /></a>
+                <a href="javascript:void(0);" className="btn btn-light btn-sm p-0 btn-icon d-flex align-items-center justify-content-center d-inline-flex gap-1"><i className="ti ti-edit" /><span>Edit</span></a>
               </div>
             </div>
             <div className="tab-pane fade show active" id="applicants">

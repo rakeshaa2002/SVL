@@ -12,6 +12,14 @@ import com.nexorcrm.backend.entity.User;
 import com.nexorcrm.backend.repo.UserRepository;
 import com.nexorcrm.backend.service.LeadService;
 import com.nexorcrm.backend.service.LeadChatService;
+import com.nexorcrm.backend.service.QuotationService;
+import com.nexorcrm.backend.repo.SalesOrderRepository;
+import com.nexorcrm.backend.repo.InvoiceRepository;
+import com.nexorcrm.backend.repo.LeadPaymentEntryRepository;
+import com.nexorcrm.backend.dto.QuotationResponse;
+import com.nexorcrm.backend.entity.SalesOrder;
+import com.nexorcrm.backend.entity.Invoice;
+import com.nexorcrm.backend.entity.LeadPaymentEntry;
 import jakarta.validation.Valid;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.core.io.Resource;
@@ -30,13 +38,25 @@ public class CustomerPortalController {
     private final LeadService leadService;
     private final LeadChatService leadChatService;
     private final UserRepository userRepository;
+    private final QuotationService quotationService;
+    private final SalesOrderRepository salesOrderRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final LeadPaymentEntryRepository leadPaymentEntryRepository;
 
     public CustomerPortalController(LeadService leadService,
                                     LeadChatService leadChatService,
-                                    UserRepository userRepository) {
+                                    UserRepository userRepository,
+                                    QuotationService quotationService,
+                                    SalesOrderRepository salesOrderRepository,
+                                    InvoiceRepository invoiceRepository,
+                                    LeadPaymentEntryRepository leadPaymentEntryRepository) {
         this.leadService = leadService;
         this.leadChatService = leadChatService;
         this.userRepository = userRepository;
+        this.quotationService = quotationService;
+        this.salesOrderRepository = salesOrderRepository;
+        this.invoiceRepository = invoiceRepository;
+        this.leadPaymentEntryRepository = leadPaymentEntryRepository;
     }
 
     @GetMapping("/lead")
@@ -56,6 +76,50 @@ public class CustomerPortalController {
     @PostMapping("/lead/payment")
     public LeadResponse recordCustomerPayment(@Valid @RequestBody PaymentRequest request, Authentication authentication) {
         return leadService.recordCustomerPayment(authentication.getName(), request);
+    }
+
+    @GetMapping("/quotations")
+    public List<QuotationResponse> listCustomerQuotations(Authentication authentication) {
+        String principal = authentication.getName();
+        User user = userRepository.findByEmailIgnoreCaseAndIsDeletedFalse(principal)
+                .orElseGet(() -> userRepository.findByUsernameAndIsDeletedFalse(principal)
+                        .orElseThrow(() -> new EntityNotFoundException("User not found: " + principal)));
+        LeadResponse lead = leadService.getCustomerLeadByUserId(user.getId());
+        if (lead == null) return List.of();
+        return quotationService.getQuotationsByLead(lead.getId());
+    }
+
+    @GetMapping("/orders")
+    public List<SalesOrder> listCustomerOrders(Authentication authentication) {
+        String principal = authentication.getName();
+        User user = userRepository.findByEmailIgnoreCaseAndIsDeletedFalse(principal)
+                .orElseGet(() -> userRepository.findByUsernameAndIsDeletedFalse(principal)
+                        .orElseThrow(() -> new EntityNotFoundException("User not found: " + principal)));
+        LeadResponse lead = leadService.getCustomerLeadByUserId(user.getId());
+        if (lead == null) return List.of();
+        return salesOrderRepository.findByLeadId(lead.getId());
+    }
+
+    @GetMapping("/invoices")
+    public List<Invoice> listCustomerInvoices(Authentication authentication) {
+        String principal = authentication.getName();
+        User user = userRepository.findByEmailIgnoreCaseAndIsDeletedFalse(principal)
+                .orElseGet(() -> userRepository.findByUsernameAndIsDeletedFalse(principal)
+                        .orElseThrow(() -> new EntityNotFoundException("User not found: " + principal)));
+        LeadResponse lead = leadService.getCustomerLeadByUserId(user.getId());
+        if (lead == null) return List.of();
+        return invoiceRepository.findByLeadId(lead.getId());
+    }
+
+    @GetMapping("/payments")
+    public List<LeadPaymentEntry> listCustomerPayments(Authentication authentication) {
+        String principal = authentication.getName();
+        User user = userRepository.findByEmailIgnoreCaseAndIsDeletedFalse(principal)
+                .orElseGet(() -> userRepository.findByUsernameAndIsDeletedFalse(principal)
+                        .orElseThrow(() -> new EntityNotFoundException("User not found: " + principal)));
+        LeadResponse lead = leadService.getCustomerLeadByUserId(user.getId());
+        if (lead == null) return List.of();
+        return leadPaymentEntryRepository.findByLeadId(lead.getId());
     }
 
     @GetMapping("/chat/messages")

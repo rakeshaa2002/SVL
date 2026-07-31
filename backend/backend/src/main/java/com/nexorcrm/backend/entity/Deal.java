@@ -135,6 +135,24 @@ public class Deal {
     @Column(name = "production_work_status", length = 50)
     private String productionWorkStatus;
 
+    @Column(name = "delivery_assigned_to_user_id")
+    private Long deliveryAssignedToUserId;
+
+    @Column(name = "delivery_status", length = 50)
+    private String deliveryStatus;
+
+    @Column(name = "dispatched_at")
+    private LocalDateTime dispatchedAt;
+
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
+
+    @Column(name = "delivery_proof_file_path", length = 500)
+    private String deliveryProofFilePath;
+
+    @Column(name = "delivery_notes", columnDefinition = "TEXT")
+    private String deliveryNotes;
+
     @Column(name = "is_deleted", nullable = false)
     private boolean deleted = false;
 
@@ -241,6 +259,24 @@ public class Deal {
 
     public String getProductionWorkStatus() { return productionWorkStatus; }
     public void setProductionWorkStatus(String productionWorkStatus) { this.productionWorkStatus = productionWorkStatus; }
+
+    public Long getDeliveryAssignedToUserId() { return deliveryAssignedToUserId; }
+    public void setDeliveryAssignedToUserId(Long deliveryAssignedToUserId) { this.deliveryAssignedToUserId = deliveryAssignedToUserId; }
+
+    public String getDeliveryStatus() { return deliveryStatus; }
+    public void setDeliveryStatus(String deliveryStatus) { this.deliveryStatus = deliveryStatus; }
+
+    public LocalDateTime getDispatchedAt() { return dispatchedAt; }
+    public void setDispatchedAt(LocalDateTime dispatchedAt) { this.dispatchedAt = dispatchedAt; }
+
+    public LocalDateTime getDeliveredAt() { return deliveredAt; }
+    public void setDeliveredAt(LocalDateTime deliveredAt) { this.deliveredAt = deliveredAt; }
+
+    public String getDeliveryProofFilePath() { return deliveryProofFilePath; }
+    public void setDeliveryProofFilePath(String deliveryProofFilePath) { this.deliveryProofFilePath = deliveryProofFilePath; }
+
+    public String getDeliveryNotes() { return deliveryNotes; }
+    public void setDeliveryNotes(String deliveryNotes) { this.deliveryNotes = deliveryNotes; }
 
     public String getRequirementType() { return requirementType; }
     public void setRequirementType(String requirementType) {

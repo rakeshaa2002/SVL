@@ -4,11 +4,18 @@ import React, { useRef, useState, useEffect } from "react";
  * ColumnVisibilityDropdown
  *
  * Props:
- *   columns      - array of { key: string, label: string }
- *   visible      - object { [key]: boolean }
- *   onChange     - (newVisible: object) => void
+ *   columns        - array of { key: string, label: string }
+ *   visible        - object { [key]: boolean }
+ *   onChange       - (newVisible: object) => void
+ *   defaultVisible - object restored by "Reset"; defaults to {}, which callers
+ *                    treat as "no customisation" since an absent key means visible
  */
-export default function ColumnVisibilityDropdown({ columns, visible, onChange }) {
+export default function ColumnVisibilityDropdown({
+  columns,
+  visible,
+  onChange,
+  defaultVisible = {},
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -31,6 +38,13 @@ export default function ColumnVisibilityDropdown({ columns, visible, onChange })
 
   const visibleCount = columns.filter((c) => visible[c.key] !== false).length;
   const hasHidden = visibleCount < columns.length;
+
+  // Compare against the default per column rather than by object shape, so {} and
+  // an explicit all-true map both count as "already default" and don't offer a
+  // reset that would visibly do nothing.
+  const isDefault = columns.every(
+    (c) => (visible[c.key] !== false) === (defaultVisible[c.key] !== false),
+  );
 
   return (
     <div className="dropdown" ref={ref} style={{ position: "relative" }}>
@@ -177,6 +191,51 @@ export default function ColumnVisibilityDropdown({ columns, visible, onChange })
               </label>
             );
           })}
+
+          {/* Footer */}
+          <div
+            style={{
+              padding: "10px 14px 2px",
+              borderTop: "1px solid #f1f5f9",
+              marginTop: 6,
+            }}
+          >
+            <button
+              type="button"
+              disabled={isDefault}
+              style={{
+                width: "100%",
+                background: isDefault ? "#f8fafc" : "#ffffff",
+                border: `1.5px solid ${isDefault ? "#e2e8f0" : "#cbd5e1"}`,
+                borderRadius: 8,
+                padding: "7px 10px",
+                fontSize: "0.8rem",
+                fontWeight: 600,
+                color: isDefault ? "#94a3b8" : "#475569",
+                cursor: isDefault ? "default" : "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                transition: "all 0.15s",
+              }}
+              onMouseEnter={(e) => {
+                if (isDefault) return;
+                e.currentTarget.style.backgroundColor = "#f8fafc";
+                e.currentTarget.style.color = "#0f172a";
+              }}
+              onMouseLeave={(e) => {
+                if (isDefault) return;
+                e.currentTarget.style.backgroundColor = "#ffffff";
+                e.currentTarget.style.color = "#475569";
+              }}
+              onClick={() => onChange({ ...defaultVisible })}
+              title="Restore the default column layout"
+            >
+              <i className="ti ti-refresh" style={{ fontSize: "0.85rem" }} />
+              <span>Reset</span>
+            </button>
+          </div>
 
           <style>{`
             @keyframes cvdFadeIn {

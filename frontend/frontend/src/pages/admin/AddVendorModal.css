@@ -23,7 +23,7 @@
 
 /* ---- Modal ---- */
 .avm-modal {
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border-radius: 0.875rem;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
   width: 90%;
@@ -118,7 +118,7 @@
   height: 32px;
   border-radius: 50%;
   border: 2px solid #d0d5dd;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -219,7 +219,7 @@
   border: 1px solid #d0d5dd;
   padding: 0.6rem 1rem;
   font-size: 0.9rem;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   color: #010c1a;
   width: 100%;
   transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
@@ -288,7 +288,7 @@
   padding: 0 0.75rem;
   border-radius: 2rem;
   border: 1px solid #d0d5dd;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   color: #010c1a;
   font-size: 0.875rem;
   cursor: pointer;
@@ -315,7 +315,7 @@
   border: 1px solid #d0d5dd;
   padding: 0 1rem;
   font-size: 0.9rem;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   color: #010c1a;
   transition: border-color 0.2s, box-shadow 0.2s;
   min-width: 0;
@@ -336,7 +336,7 @@
   top: calc(100% + 4px);
   left: 0;
   z-index: 200;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   border: 1px solid #e9ecef;
   border-radius: 0.6rem;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
@@ -504,7 +504,7 @@
   padding: 0.65rem 1rem;
   border: 1px dashed #9fb0c4;
   border-radius: 0.85rem;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   color: #45597a;
   font-size: 0.85rem;
   font-weight: 600;
@@ -522,7 +522,7 @@
   object-fit: cover;
   border-radius: 0.75rem;
   border: 1px solid #d0d5dd;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
 }
 
 .avm-upi-or-wrap {
@@ -539,7 +539,7 @@
   height: 44px;
   border-radius: 999px;
   border: 1px solid #d0d5dd;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   color: #667085;
   font-size: 0.8rem;
   font-weight: 700;

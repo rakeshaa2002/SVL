@@ -85,7 +85,7 @@ public class PayrollService {
         LocalDate startDate = range[0];
         LocalDate endDate = range[1];
 
-        List<PayrollOvertime> overtimes = overtimeRepository.findByDeletedFalseOrderByNameAsc();
+        List<PayrollOvertime> overtimes = overtimeRepository.findByDeletedFalseOrderByCreatedAtDesc();
         BigDecimal normalHoursRate = null;
         BigDecimal overtimeRate = null;
         for (PayrollOvertime ot : overtimes) {

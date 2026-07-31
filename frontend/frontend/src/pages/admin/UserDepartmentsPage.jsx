@@ -69,10 +69,13 @@ export default function UserDepartmentsPage() {
     loadBranches();
   }, []);
 
-  const orderedRows = useMemo(
-    () => [...rows].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""))),
-    [rows],
-  );
+  const orderedRows = useMemo(() => {
+    return [...rows].sort((a, b) => {
+      const idA = Number(a.id) || 0;
+      const idB = Number(b.id) || 0;
+      return idA - idB;
+    });
+  }, [rows]);
 
   const filteredRows = useMemo(() => {
     const q = String(filters.q || "").trim().toLowerCase();
@@ -296,16 +299,16 @@ export default function UserDepartmentsPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredRows.map((row) => (
+                    filteredRows.map((row, index) => (
                       <tr key={row.id}>
-                        <td>{row.id}</td>
+                        <td>{index + 1}</td>
                         <td>{row.name || "-"}</td>
                         <td>{row.branch?.name || "-"}</td>
                         <td className="text-end">
                           <div className="action-icon d-inline-flex">
                             <button
                               type="button"
-                              className="btn btn-link p-0 me-2"
+                              className="btn btn-link p-0 me-2 d-inline-flex align-items-center justify-content-center gap-1"
                               onClick={() => {
                                 setEditForm({
                                   id: row.id,
@@ -316,7 +319,7 @@ export default function UserDepartmentsPage() {
                               }}
                               aria-label="Edit user department"
                             >
-                              <i className="ti ti-edit"></i>
+                              <i className="ti ti-edit"></i><span>Edit</span>
                             </button>
                             <button
                               type="button"

@@ -43,6 +43,13 @@ public class DealResponse {
     private String productionAssignedToUserName;
     private String productionAssignedToName;
     private String productionWorkStatus;
+    private Long deliveryAssignedToUserId;
+    private String deliveryAssignedToName;
+    private String deliveryStatus;
+    private LocalDateTime dispatchedAt;
+    private LocalDateTime deliveredAt;
+    private String deliveryProofFilePath;
+    private String deliveryNotes;
     private String requirementType;
     private String requirementNotes;
     private String requirementFileName;
@@ -166,6 +173,27 @@ public class DealResponse {
 
     public String getProductionWorkStatus() { return productionWorkStatus; }
     public void setProductionWorkStatus(String productionWorkStatus) { this.productionWorkStatus = productionWorkStatus; }
+
+    public Long getDeliveryAssignedToUserId() { return deliveryAssignedToUserId; }
+    public void setDeliveryAssignedToUserId(Long deliveryAssignedToUserId) { this.deliveryAssignedToUserId = deliveryAssignedToUserId; }
+
+    public String getDeliveryAssignedToName() { return deliveryAssignedToName; }
+    public void setDeliveryAssignedToName(String deliveryAssignedToName) { this.deliveryAssignedToName = deliveryAssignedToName; }
+
+    public String getDeliveryStatus() { return deliveryStatus; }
+    public void setDeliveryStatus(String deliveryStatus) { this.deliveryStatus = deliveryStatus; }
+
+    public LocalDateTime getDispatchedAt() { return dispatchedAt; }
+    public void setDispatchedAt(LocalDateTime dispatchedAt) { this.dispatchedAt = dispatchedAt; }
+
+    public LocalDateTime getDeliveredAt() { return deliveredAt; }
+    public void setDeliveredAt(LocalDateTime deliveredAt) { this.deliveredAt = deliveredAt; }
+
+    public String getDeliveryProofFilePath() { return deliveryProofFilePath; }
+    public void setDeliveryProofFilePath(String deliveryProofFilePath) { this.deliveryProofFilePath = deliveryProofFilePath; }
+
+    public String getDeliveryNotes() { return deliveryNotes; }
+    public void setDeliveryNotes(String deliveryNotes) { this.deliveryNotes = deliveryNotes; }
 
     public String getRequirementType() { return requirementType; }
     public void setRequirementType(String requirementType) { this.requirementType = requirementType; }

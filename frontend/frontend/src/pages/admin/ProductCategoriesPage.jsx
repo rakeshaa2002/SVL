@@ -173,13 +173,13 @@ export default function ProductCategoriesPage() {
                     </td>
                     <td>
                       <button
-                        className="btn btn-sm d-inline-flex align-items-center justify-content-center"
+                        className="btn btn-sm d-inline-flex align-items-center justify-content-center gap-1"
                         style={{
                           backgroundColor: "#6f65d6",
                           color: "#fff",
-                          width: 32,
+                          
                           height: 32,
-                          padding: 0,
+                          padding: "0 10px",
                           borderRadius: 4,
                           border: "none",
                           marginRight: "0.5rem",
@@ -187,7 +187,7 @@ export default function ProductCategoriesPage() {
                         onClick={() => handleEdit(category)}
                         title="Edit"
                       >
-                        <i className="ti ti-edit" style={{ fontSize: "14px" }} />
+                        <i className="ti ti-edit" style={{ fontSize: "14px" }} /><span>Edit</span>
                       </button>
                       <button
                         className="btn btn-sm d-inline-flex align-items-center justify-content-center"

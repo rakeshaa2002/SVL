@@ -1,7 +1,12 @@
 // Apply the saved theme settings from local storage
 document.querySelector("html").setAttribute("data-theme", localStorage.getItem('theme') || 'light');
 document.querySelector("html").setAttribute("data-theme-mode", localStorage.getItem('theme') || 'light');
-document.querySelector("html").setAttribute('data-sidebar', localStorage.getItem('sidebarTheme') || 'all');
+var savedSidebar = localStorage.getItem('sidebarTheme');
+if (!savedSidebar || savedSidebar === 'all' || savedSidebar === 'light') {
+    savedSidebar = 'nightblue';
+    localStorage.setItem('sidebarTheme', 'nightblue');
+}
+document.querySelector("html").setAttribute('data-sidebar', savedSidebar);
 document.querySelector("html").style.setProperty("--sidebar-rgb", localStorage.getItem("sidebarRGB") || "15, 23, 42");
 document.querySelector("html").style.setProperty("--topbar-rgb", localStorage.getItem("topbarRGB") || "181, 192, 208");
 document.querySelector("html").setAttribute('data-color', localStorage.getItem('color') || 'primary');
@@ -141,7 +146,7 @@ let themesettings = `
                     <div class="accordion-body">
                        <div class="d-flex align-items-center">
                             <div class="theme-colorselect m-1 me-2">
-                                <input type="radio" name="sidebar" id="lightSidebar" value="light" checked>
+                                <input type="radio" name="sidebar" id="lightSidebar" value="light">
                                 <label for="lightSidebar" class="d-block rounded mb-2">
                                 </label>
                             </div>
@@ -151,7 +156,7 @@ let themesettings = `
                                 </label>
                             </div>
                             <div class="theme-colorselect m-1 me-2">
-                                <input type="radio" name="sidebar" id="nightblueSidebar" value="nightblue">
+                                <input type="radio" name="sidebar" id="nightblueSidebar" value="nightblue" checked>
                                 <label for="nightblueSidebar" class="d-block rounded bg-nightblue mb-2">
                                 </label>
                             </div>

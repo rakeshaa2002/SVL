@@ -134,7 +134,7 @@
   overflow: hidden;
   border: 1px solid #d0d5dd;
   border-radius: 2rem;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
@@ -186,7 +186,7 @@
   padding: 0.4rem;
   border: 1px solid #e3e8ef;
   border-radius: 1rem;
-  background: #ffffff;
+  background: var(--bs-card-bg, #ffffff);
   box-shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
 }
 

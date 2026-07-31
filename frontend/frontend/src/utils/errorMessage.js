@@ -1,6 +1,16 @@
 export function extractApiErrorMessage(error, fallback = 'Something went wrong') {
   const data = error?.response?.data
 
+  // A timed-out or aborted request has no response body, so it would otherwise fall
+  // through to the generic fallback and read as an ordinary server error.
+  if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT') {
+    return 'The server took too long to respond. Please try again.'
+  }
+
+  if (error?.request && !error?.response) {
+    return 'Could not reach the server. Check your connection and try again.'
+  }
+
   if (typeof data === 'string' && data.trim()) {
     return data.trim()
   }

@@ -9,5 +9,7 @@ import java.util.List;
 @Repository
 public interface UserDesignationRepository extends JpaRepository<UserDesignation, Long> {
     List<UserDesignation> findByUserDepartmentId(Long userDepartmentId);
+    List<UserDesignation> findByUserDepartmentIdOrderByIdAsc(Long userDepartmentId);
+    List<UserDesignation> findAllByOrderByIdAsc();
     List<UserDesignation> findAllByOrderByIdDesc();
 }

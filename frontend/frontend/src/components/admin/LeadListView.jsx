@@ -59,16 +59,19 @@ export default function LeadListView({
     (isVis("name") ? 1 : 0) +
     (isVis("mobile") ? 1 : 0) +
     (isVis("source") ? 1 : 0) +
+    (isVis("productType") ? 1 : 0) +
+    (isVis("variantType") ? 1 : 0) +
     (isVis("status") ? 1 : 0) +
     (isVis("owner") ? 1 : 0) +
     (isVis("assignedBy") && (role === "ADMIN" || role === "SUPER_ADMIN" || role === "MANAGER") ? 1 : 0) +
     (isVis("createdOn") ? 1 : 0) +
+    (isVis("updatedOn") ? 1 : 0) +
     1; // actions always shown
 
   return (
     <div
       className="table-responsive leads-table-wrap border-0 shadow-sm mb-4"
-      style={{ overflow: "visible", touchAction: "auto", borderRadius: 12, minHeight: "260px" }}
+      style={{ touchAction: "auto", borderRadius: 12, minHeight: "260px" }}
     >
       <table className="table table-hover align-middle leads-table mb-0">
         <thead>
@@ -84,49 +87,68 @@ export default function LeadListView({
                 onChange={toggleSelectAll}
               />
             </th>
-            <th className="col-index text-nowrap text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>#</th>
+            <th className="col-index text-nowrap text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", whiteSpace: "nowrap" }}>#</th>
             {isVis("name") && (
               <th
                 className="col-name text-muted"
-                style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}
                 onClick={() => onSort("name")}
               >
-                Name {sortField === "name" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                Name
               </th>
             )}
             {isVis("mobile") && (
-              <th className="col-mobile text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Mobile</th>
+              <th className="col-mobile text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", whiteSpace: "nowrap" }}>Mobile</th>
             )}
             {isVis("source") && (
-              <th className="col-source text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>
+              <th className="col-source text-nowrap text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
                 Source
               </th>
             )}
+            {isVis("productType") && (
+              <th className="col-product-type text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", minWidth: 120 }}>
+                Product Type
+              </th>
+            )}
+            {isVis("variantType") && (
+              <th className="col-variant-type text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", minWidth: 120 }}>
+                Variant Type
+              </th>
+            )}
             {isVis("status") && (
-              <th className="col-status text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>
+              <th className="col-status text-nowrap text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
                 Status
               </th>
             )}
             {isVis("owner") && (
-              <th className="col-owner text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>
+              <th className="col-owner text-nowrap text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
                 {ownerColumnLabel}
               </th>
             )}
             {isVis("assignedBy") && (role === "ADMIN" || role === "SUPER_ADMIN" || role === "MANAGER") && (
-              <th className="col-assigned-by text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>
+              <th className="col-assigned-by text-nowrap text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
                 Assigned By
               </th>
             )}
             {isVis("createdOn") && (
               <th
-                className="col-date text-muted"
-                style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none" }}
+                className="col-date text-nowrap text-muted"
+                style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}
                 onClick={() => onSort("createdAt")}
               >
-                Created On {sortField === "createdAt" && <span className="ms-1 sort-indicator text-muted">{sortOrder === "asc" ? "▲" : "▼"}</span>}
+                Created On
               </th>
             )}
-            <th className="col-actions text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Actions</th>
+            {isVis("updatedOn") && (
+              <th
+                className="col-date text-nowrap text-muted"
+                style={{ fontWeight: "600", fontSize: "0.85rem", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}
+                onClick={() => onSort("updatedAt")}
+              >
+                Updated On
+              </th>
+            )}
+            <th className="col-actions text-nowrap text-muted" style={{ fontWeight: "600", fontSize: "0.85rem", whiteSpace: "nowrap" }}>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -180,6 +202,16 @@ export default function LeadListView({
                   {isVis("source") && (
                     <td className="col-source" style={{ fontSize: "0.9rem", color: "#475569" }}>{row.secondarySource || row.primarySource || "-"}</td>
                   )}
+                  {isVis("productType") && (
+                    <td className="col-product-type" style={{ fontSize: "0.9rem", color: "#475569" }}>
+                      {!row.productType || String(row.productType).toLowerCase() === "null" ? "-" : row.productType}
+                    </td>
+                  )}
+                  {isVis("variantType") && (
+                    <td className="col-variant-type" style={{ fontSize: "0.9rem", color: "#475569" }}>
+                      {!row.variant || String(row.variant).toLowerCase() === "null" ? "-" : row.variant}
+                    </td>
+                  )}
                   {isVis("status") && (
                     <td className="col-status">
                       <button
@@ -215,28 +247,34 @@ export default function LeadListView({
                   {isVis("createdOn") && (
                     <td className="col-date" style={{ fontSize: "0.9rem", color: "#475569" }}>{formatCreatedOn(row.createdAt)}</td>
                   )}
+                  {isVis("updatedOn") && (
+                    <td className="col-date" style={{ fontSize: "0.9rem", color: "#475569" }}>{formatCreatedOn(row.updatedAt)}</td>
+                  )}
                   <td className="col-actions">
                     <div className="d-inline-flex align-items-center gap-2">
-                      <button
-                        type="button"
-                        className="btn d-inline-flex align-items-center justify-content-center"
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 8,
-                          border: "1px solid #dbe3f0",
-                          backgroundColor: "#f8fbff",
-                          color: "#2563eb",
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate?.(`/leads/${row.id}`);
-                        }}
-                        title="Edit Lead"
-                        aria-label="Edit Lead"
-                      >
-                        <i className="ti ti-pencil" style={{ fontSize: "1rem" }} />
-                      </button>
+                        <button
+                          type="button"
+                          className="btn d-inline-flex align-items-center justify-content-center gap-1"
+                          style={{
+                            height: 32,
+                            padding: "0 12px",
+                            borderRadius: 8,
+                            border: "1px solid #dbe3f0",
+                            backgroundColor: "#f8fbff",
+                            color: "#2563eb",
+                            fontWeight: "500",
+                            fontSize: "0.85rem",
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate?.(`/leads/${row.id}`);
+                          }}
+                          title="Edit Lead"
+                          aria-label="Edit Lead"
+                        >
+                          <i className="ti ti-pencil" style={{ fontSize: "1rem" }} />
+                          <span>Edit</span>
+                        </button>
                       <button
                         type="button"
                         className="btn d-inline-flex align-items-center justify-content-center"
@@ -290,3 +328,7 @@ export default function LeadListView({
     </div>
   );
 }
+
+
+
+

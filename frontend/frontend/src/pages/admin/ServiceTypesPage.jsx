@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import { getServiceCategories } from "../../api/serviceCategoriesApi";
 import {
   getServiceTypes,
@@ -268,6 +270,71 @@ export default function ServiceTypesPage() {
   const clampedPage = Math.min(Math.max(1, page), totalPages);
   const pageOffset = (clampedPage - 1) * pageSize;
 
+  const exportList = useMemo(() => {
+    const base = allServiceTypes.length > 0 ? allServiceTypes : serviceTypes;
+    if (!selectedCategoryId) return base;
+    return base.filter((item) => String(item.categoryId) === String(selectedCategoryId));
+  }, [allServiceTypes, serviceTypes, selectedCategoryId]);
+
+  const exportCsv = () => {
+    const targetRows = exportList;
+    const headers = ["ID", "Category", "Name", "Field Key"];
+    const csvRows = targetRows.map((st) => [
+      st.id || "",
+      `"${String(getCategoryName(st.categoryId) || "").replace(/"/g, '""')}"`,
+      `"${String(st.name || "").replace(/"/g, '""')}"`,
+      `"${String(st.fieldConfigKey || "").replace(/"/g, '""')}"`,
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...csvRows.map((e) => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `service-types-${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const exportExcel = () => {
+    const targetRows = exportList;
+    const headers = ["ID", "Category", "Name", "Field Key"];
+    const csvRows = targetRows.map((st) => [
+      st.id || "",
+      `"${String(getCategoryName(st.categoryId) || "").replace(/"/g, '""')}"`,
+      `"${String(st.name || "").replace(/"/g, '""')}"`,
+      `"${String(st.fieldConfigKey || "").replace(/"/g, '""')}"`,
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join("\t"), ...csvRows.map((e) => e.join("\t"))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `service-types-${Date.now()}.xls`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const exportPdf = () => {
+    const doc = new jsPDF();
+    doc.setFontSize(16);
+    doc.text("Service Types Report", 14, 20);
+    const targetRows = exportList;
+    const headers = ["ID", "Category", "Name", "Field Key"];
+    const body = targetRows.map((st) => [
+      st.id || "",
+      getCategoryName(st.categoryId) || "",
+      st.name || "",
+      st.fieldConfigKey || "",
+    ]);
+    autoTable(doc, {
+      head: [headers],
+      body: body,
+      startY: 30,
+      styles: { fontSize: 9 },
+    });
+    doc.save(`service-types-${Date.now()}.pdf`);
+  };
+
   return (
     <div className="container-fluid content">
       {/* Header Block */}
@@ -353,6 +420,37 @@ export default function ServiceTypesPage() {
                 {totalRows} type{totalRows !== 1 ? "s" : ""}
               </span>
             </div>
+
+            <div className="dropdown">
+              <button
+                className="btn btn-outline-export dropdown-toggle d-flex align-items-center gap-2"
+                type="button"
+                id="exportDropdownType"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                style={{ height: 42, padding: "0 18px", borderRadius: 10, fontWeight: "500", fontSize: "0.9rem", border: "1px solid #dee2e6", backgroundColor: "#fff" }}
+              >
+                <i className="ti ti-download" style={{ fontSize: "1rem" }} />
+                Export
+              </button>
+              <ul className="dropdown-menu shadow border-0" aria-labelledby="exportDropdownType">
+                <li>
+                  <button className="dropdown-item py-2 text-start" onClick={exportExcel}>
+                    Excel
+                  </button>
+                </li>
+                <li>
+                  <button className="dropdown-item py-2 text-start" onClick={exportCsv}>
+                    CSV
+                  </button>
+                </li>
+                <li>
+                  <button className="dropdown-item py-2 text-start" onClick={exportPdf}>
+                    PDF
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
 
           <div className="table-responsive leads-table-wrap border-0 shadow-sm mb-4" style={{ borderRadius: 12 }}>
@@ -364,7 +462,7 @@ export default function ServiceTypesPage() {
                   <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Name</th>
                   <th className="text-muted" style={{ fontWeight: "600", fontSize: "0.85rem" }}>Field Key</th>
                   <th className="text-muted" style={{ width: "110px", fontWeight: "600", fontSize: "0.85rem" }}>Sub Types</th>
-                  <th className="text-muted text-end" style={{ width: "160px", fontWeight: "600", fontSize: "0.85rem" }}>Actions</th>
+                  <th className="text-muted text-end" style={{ width: "200px", fontWeight: "600", fontSize: "0.85rem" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -413,12 +511,12 @@ export default function ServiceTypesPage() {
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center"
-                                style={{ borderRadius: 8, width: 32, height: 32, padding: 0 }}
+                                className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1"
+                                style={{ borderRadius: 8,  height: 32, padding: "0 10px", }}
                                 onClick={() => handleEdit(serviceType)}
                                 title="Edit"
                               >
-                                <i className="ti ti-edit" />
+                                <i className="ti ti-edit" /><span style={{ whiteSpace: "nowrap" }}>Edit</span>
                               </button>
                               <button
                                 type="button"
@@ -450,12 +548,12 @@ export default function ServiceTypesPage() {
                                 <div className="d-flex justify-content-end gap-2">
                                   <button
                                     type="button"
-                                    className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center"
-                                    style={{ borderRadius: 8, width: 32, height: 32, padding: 0 }}
+                                    className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1"
+                                    style={{ borderRadius: 8,  height: 32, padding: "0 10px", }}
                                     onClick={() => handleEdit(child)}
                                     title="Edit"
                                   >
-                                    <i className="ti ti-edit" />
+                                    <i className="ti ti-edit" /><span style={{ whiteSpace: "nowrap" }}>Edit</span>
                                   </button>
                                   <button
                                     type="button"
@@ -563,8 +661,7 @@ export default function ServiceTypesPage() {
                       className="form-select"
                       value={form.categoryId}
                       onChange={(e) => handleCategoryChange(e.target.value)}
-                      disabled={Boolean(form.parentId) && !editingId}
-                      style={{ borderRadius: 10, height: 42 }}
+                      style={{ borderRadius: 10, height: 42, paddingTop: 0, paddingBottom: 0 }}
                     >
                       <option value="">-- Select Category --</option>
                       {categories.map((cat) => (
@@ -575,25 +672,22 @@ export default function ServiceTypesPage() {
                     </select>
                   </div>
 
-                  {form.parentId && (
-                    <div className="mb-3">
-                      <label className="form-label fw-semibold text-muted" style={{ fontSize: "0.85rem" }}>Parent Type</label>
-                      <select
-                        className="form-select"
-                        value={form.parentId}
-                        onChange={(e) => handleParentChange(e.target.value)}
-                        disabled={!editingId}
-                        style={{ borderRadius: 10, height: 42 }}
-                      >
-                        <option value="">Top Level Type</option>
-                        {parentOptions.map((parent) => (
-                          <option key={parent.id} value={parent.id}>
-                            {parent.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold text-muted" style={{ fontSize: "0.85rem" }}>Parent Type</label>
+                    <select
+                      className="form-select"
+                      value={form.parentId}
+                      onChange={(e) => handleParentChange(e.target.value)}
+                      style={{ borderRadius: 10, height: 42, paddingTop: 0, paddingBottom: 0 }}
+                    >
+                      <option value="">Top Level Type</option>
+                      {parentOptions.map((parent) => (
+                        <option key={parent.id} value={parent.id}>
+                          {parent.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
                   <div className="mb-3">
                     <label className="form-label fw-semibold text-muted" style={{ fontSize: "0.85rem" }}>Service Type Name</label>

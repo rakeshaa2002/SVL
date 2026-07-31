@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { createPortal } from "react-dom";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -29,6 +30,13 @@ function fmtDuration(mins) {
 const AttendanceEmployeePage = () => {
   const { user } = useAuth();
   const role = String(user?.role || "").toUpperCase();
+  // Superseded by the consolidated "My Attendance" page (attendance + leaves + timesheets +
+  // shift, read-only). Keep this route alive (old links/Group Access grants) but funnel
+  // everyone straight through instead of maintaining two attendance UIs.
+  const navigate = useNavigate();
+  useEffect(() => {
+    navigate('/my-attendance', { replace: true });
+  }, [navigate]);
   const [today, setToday] = useState(null);
   const [summary, setSummary] = useState(null);
   const [history, setHistory] = useState([]);
@@ -331,6 +339,9 @@ const AttendanceEmployeePage = () => {
     doc.save(`attendance-history-${Date.now()}.pdf`);
   };
 
+  return null;
+
+  // eslint-disable-next-line no-unreachable
   return (
     <>
       <div className="content">
@@ -624,7 +635,7 @@ const AttendanceEmployeePage = () => {
 
         {/* ── Attendance History Table Card ── */}
         {!loading && history.length > 0 && (
-          <div className="card border-0 shadow-sm bg-white mt-4" style={{ borderRadius: 12, overflow: "hidden" }}>
+          <div className="card border-0 shadow-sm bg-white mt-4" style={{ borderRadius: 12 }}>
             {/* Table Controls Bar */}
             <div className="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light">
               <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 350 }}>

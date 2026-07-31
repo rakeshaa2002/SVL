@@ -41,7 +41,6 @@ import com.nexorcrm.backend.entity.EmailTemplateKey;
 import com.nexorcrm.backend.repo.BranchMasterRepository;
 import com.nexorcrm.backend.repo.DealRepository;
 import com.nexorcrm.backend.repo.DepartmentMasterRepository;
-import com.nexorcrm.backend.repo.DesignationMasterRepository;
 import com.nexorcrm.backend.repo.EmployeeRepository;
 import com.nexorcrm.backend.repo.LeadRepository;
 import com.nexorcrm.backend.repo.LeadLogRepository;
@@ -122,7 +121,6 @@ public class LeadService {
     private final UserGroupRepository userGroupRepository;
     private final UserGroupMemberRepository userGroupMemberRepository;
     private final EmployeeRepository employeeRepository;
-    private final DesignationMasterRepository designationMasterRepository;
     private final DepartmentMasterRepository departmentMasterRepository;
     private final BranchMasterRepository branchMasterRepository;
     private final AuditService auditService;
@@ -139,6 +137,7 @@ public class LeadService {
     private final SecondarySourceRepository secondarySourceRepository;
     private final EmailNotificationService emailNotificationService;
     private final EmailTemplateRepository emailTemplateRepository;
+    private final SystemNotificationService systemNotificationService;
     private static final String DEFAULT_CUSTOMER_PASSWORD = "Customer@123";
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private static final Logger logger = LoggerFactory.getLogger(LeadService.class);
@@ -155,7 +154,6 @@ public class LeadService {
                        UserGroupRepository userGroupRepository,
                        UserGroupMemberRepository userGroupMemberRepository,
                        EmployeeRepository employeeRepository,
-                       DesignationMasterRepository designationMasterRepository,
                        DepartmentMasterRepository departmentMasterRepository,
                        BranchMasterRepository branchMasterRepository,
                        AuditService auditService,
@@ -171,7 +169,8 @@ public class LeadService {
                        RequirementRepository requirementRepository,
                        SecondarySourceRepository secondarySourceRepository,
                        EmailNotificationService emailNotificationService,
-                       EmailTemplateRepository emailTemplateRepository) {
+                       EmailTemplateRepository emailTemplateRepository,
+                       SystemNotificationService systemNotificationService) {
         this.leadRepository = leadRepository;
         this.leadLogRepository = leadLogRepository;
         this.dealRepository = dealRepository;
@@ -181,7 +180,6 @@ public class LeadService {
         this.userGroupRepository = userGroupRepository;
         this.userGroupMemberRepository = userGroupMemberRepository;
         this.employeeRepository = employeeRepository;
-        this.designationMasterRepository = designationMasterRepository;
         this.departmentMasterRepository = departmentMasterRepository;
         this.branchMasterRepository = branchMasterRepository;
         this.auditService = auditService;
@@ -198,6 +196,7 @@ public class LeadService {
         this.secondarySourceRepository = secondarySourceRepository;
         this.emailNotificationService = emailNotificationService;
         this.emailTemplateRepository = emailTemplateRepository;
+        this.systemNotificationService = systemNotificationService;
     }
 
     /**
@@ -282,9 +281,14 @@ public class LeadService {
         User actor = assertLeadAccess(actorPrincipal);
         Set<Long> visibleGroupIds = resolveVisibleLeadGroupIds(actor);
         boolean paymentFilter = StringUtils.hasText(status) && status.equalsIgnoreCase("payment");
+        java.util.Set<Long> leadsWithRequirements = requirementRepository.findAllLeadIds();
+        Set<Long> accessibleDealLeadIds = actor.getRole() == Role.EMPLOYEE
+                ? new java.util.HashSet<>(dealRepository.findSourceLeadIdsByUserAccess(actor.getId()))
+                : java.util.Collections.emptySet();
+        
         List<Lead> rows = leadRepository.findByDeletedFalseOrderByCreatedAtDesc().stream()
                 .filter(row -> !row.isDuplicate())
-                .filter(row -> canViewLead(actor, row, visibleGroupIds))
+                .filter(row -> canViewLead(actor, row, visibleGroupIds, accessibleDealLeadIds))
                 .filter(row -> containsIgnoreCase(row.getName(), search)
                         || containsIgnoreCase(row.getMobile(), search)
                         || containsIgnoreCase(row.getEmail(), search))
@@ -304,7 +308,7 @@ public class LeadService {
                         }
                         return false;
                     }
-                    return matchesLeadStatus(getEffectiveLeadStatus(row), status);
+                    return matchesLeadStatus(getEffectiveLeadStatus(row, leadsWithRequirements), status);
                 })
                 .filter(row -> equalsIgnoreCase(row.getSvStatus(), svStatus))
                 .filter(row -> equalsIgnoreCase(row.getOwner(), owner))
@@ -315,7 +319,7 @@ public class LeadService {
         Map<Long, String> userNameMap = loadUserNameMap(rows);
 
         return rows.stream()
-                .map(row -> toResponse(row, groupNameMap, userNameMap))
+                .map(row -> toResponse(row, groupNameMap, userNameMap, leadsWithRequirements))
                 .toList();
     }
 
@@ -468,6 +472,7 @@ public class LeadService {
                 row.setDuplicateOfLeadId(item.getDuplicateOfLeadId());
                 row.setDuplicateOfLeadRef(item.getDuplicateOfLeadRef());
                 row.setDuplicateOfLeadName(item.getDuplicateOfLeadName());
+                row.setDuplicateReason(item.getDuplicateReason());
             }
             toSave.add(row);
         }
@@ -487,9 +492,14 @@ public class LeadService {
     public LeadFiltersResponse filters(String actorPrincipal) {
         User actor = assertLeadAccess(actorPrincipal);
         Set<Long> visibleGroupIds = resolveVisibleLeadGroupIds(actor);
+        Set<Long> accessibleDealLeadIds = actor.getRole() == Role.EMPLOYEE
+                ? new java.util.HashSet<>(dealRepository.findSourceLeadIdsByUserAccess(actor.getId()))
+                : java.util.Collections.emptySet();
         List<Lead> all = leadRepository.findByDeletedFalseOrderByCreatedAtDesc().stream()
-                .filter(row -> canViewLead(actor, row, visibleGroupIds))
+                .filter(row -> !row.isDuplicate())
+                .filter(row -> canViewLead(actor, row, visibleGroupIds, accessibleDealLeadIds))
                 .toList();
+        java.util.Set<Long> leadsWithRequirements = requirementRepository.findAllLeadIds();
 
         Map<String, String> leadStatusLabelsByKey = new LinkedHashMap<>();
         leadStatusRepository.findByDeletedFalseOrderByCreatedAtDesc().stream()
@@ -498,13 +508,13 @@ public class LeadService {
                 .map(String::trim)
                 .forEach(status -> leadStatusLabelsByKey.putIfAbsent(normalizeKey(status), status));
         all.stream()
-                .map(Lead::getStatus)
+                .map(row -> getEffectiveLeadStatus(row, leadsWithRequirements))
                 .filter(StringUtils::hasText)
                 .map(String::trim)
                 .forEach(status -> leadStatusLabelsByKey.putIfAbsent(normalizeKey(status), status));
 
         Map<String, Long> leadStatusCountsByKey = all.stream()
-                .map(Lead::getStatus)
+                .map(row -> getEffectiveLeadStatus(row, leadsWithRequirements))
                 .filter(StringUtils::hasText)
                 .map(String::trim)
                 .collect(Collectors.groupingBy(
@@ -593,9 +603,13 @@ public class LeadService {
         // Duplicate detection: check for an existing non-duplicate lead with same mobile or email
         Optional<Lead> existingMatch = leadRepository
                 .findFirstByDeletedFalseAndIsDuplicateFalseAndMobileNormalizedOrderByCreatedAtDesc(mobileNormalized);
+        String duplicateReason = existingMatch.isPresent() ? "Mobile number matches an existing lead" : null;
         if (existingMatch.isEmpty() && StringUtils.hasText(emailNormalized)) {
             existingMatch = leadRepository
                     .findFirstByDeletedFalseAndIsDuplicateFalseAndEmailNormalizedOrderByCreatedAtDesc(emailNormalized);
+            if (existingMatch.isPresent()) {
+                duplicateReason = "Email matches an existing lead";
+            }
         }
 
         Lead row = new Lead();
@@ -627,12 +641,14 @@ public class LeadService {
         row.setOwner(ownerUser.getUsername());
 
         // Mark as duplicate if a match was found
-        existingMatch.ifPresent(existing -> {
+        if (existingMatch.isPresent()) {
+            Lead existing = existingMatch.get();
             row.setDuplicate(true);
             row.setDuplicateOfLeadId(existing.getId());
             row.setDuplicateOfLeadRef(existing.getLeadId());
             row.setDuplicateOfLeadName(existing.getName());
-        });
+            row.setDuplicateReason(duplicateReason);
+        }
 
         Lead saved = leadRepository.save(row);
         if (isHigherOfficial(actor.getRole()) && ownerUser.getRole() == Role.EMPLOYEE) {
@@ -1972,6 +1988,10 @@ public class LeadService {
     }
 
     private boolean canViewLead(User actor, Lead row, Set<Long> visibleGroupIds) {
+        return canViewLead(actor, row, visibleGroupIds, null);
+    }
+
+    private boolean canViewLead(User actor, Lead row, Set<Long> visibleGroupIds, Set<Long> accessibleDealLeadIds) {
         if (actor.getRole() == Role.SUPER_ADMIN) {
             return true;
         }
@@ -1980,8 +2000,14 @@ public class LeadService {
             if (row.getOwnerUserId() != null && Objects.equals(row.getOwnerUserId(), actor.getId())) {
                 return true;
             }
-            if (canDealEmployeeAccessPaymentVerification(actor, row)) {
-                return true;
+            if (accessibleDealLeadIds != null) {
+                if (accessibleDealLeadIds.contains(row.getId()) && !"APPROVED".equalsIgnoreCase(row.getPaymentVerificationStatus())) {
+                    return true;
+                }
+            } else {
+                if (canDealEmployeeAccessPaymentVerification(actor, row)) {
+                    return true;
+                }
             }
             // Keep only the lead that this employee actually handled before deal conversion.
             if ("deal".equalsIgnoreCase(row.getStatus())
@@ -2040,6 +2066,12 @@ public class LeadService {
             if (row.getAssignedGroupId() != null && visibleGroupIds.contains(row.getAssignedGroupId())) {
                 return true;
             }
+            if (row.getOwnerUserId() != null) {
+                User owner = userRepository.findById(row.getOwnerUserId()).orElse(null);
+                if (owner != null && isSameDepartmentScope(actor, owner)) {
+                    return true;
+                }
+            }
             if (row.getOwnerUserId() != null && !visibleGroupIds.isEmpty()) {
                 List<UserGroupMember> ownerMemberships = userGroupMemberRepository.findByUser_IdOrderByIdAsc(row.getOwnerUserId());
                 if (ownerMemberships.stream().anyMatch(m -> m.getGroup() != null && visibleGroupIds.contains(m.getGroup().getId()))) {
@@ -2077,6 +2109,12 @@ public class LeadService {
         if (actor.getRole() == Role.TEAM_LEAD) {
             if (row.getAssignedGroupId() != null && visibleGroupIds.contains(row.getAssignedGroupId())) {
                 return true;
+            }
+            if (row.getOwnerUserId() != null) {
+                User owner = userRepository.findById(row.getOwnerUserId()).orElse(null);
+                if (owner != null && isSameTeamScope(actor, owner)) {
+                    return true;
+                }
             }
             if (row.getOwnerUserId() != null && !visibleGroupIds.isEmpty()) {
                 List<UserGroupMember> ownerMemberships = userGroupMemberRepository.findByUser_IdOrderByIdAsc(row.getOwnerUserId());
@@ -3116,6 +3154,7 @@ public class LeadService {
             }
             
             lead.setPaymentVerificationAssignedToUserId(nextAssignedUser.getId());
+            systemNotificationService.notifyUser(nextAssignedUser, "Payment Approval Pending", "Payment verification pending for lead: " + lead.getName(), "/leads");
         } catch (Exception e) {
             // Log and silently fail - don't break payment verification workflow
             logger.warn("Failed to assign payment verification round-robin: " + e.getMessage(), e);
@@ -3170,6 +3209,7 @@ public class LeadService {
                 nextAssignedUser = candidates.get(nextIndex);
             }
             lead.setBudgetVerificationAssignedToUserId(nextAssignedUser.getId());
+            systemNotificationService.notifyUser(nextAssignedUser, "Budget Approval Pending", "Budget verification pending for lead: " + lead.getName(), "/leads");
         } catch (Exception e) {
             logger.warn("Failed to assign budget round-robin: " + e.getMessage(), e);
         }
@@ -3246,7 +3286,8 @@ public class LeadService {
 
     private LeadResponse toResponse(Lead row,
                                     Map<Long, String> groupNameMap,
-                                    Map<Long, String> userNameMap) {
+                                    Map<Long, String> userNameMap,
+                                    java.util.Set<Long> leadsWithRequirements) {
         LeadResponse res = new LeadResponse();
         res.setId(row.getId());
         res.setLeadId(row.getLeadId());
@@ -3272,7 +3313,7 @@ public class LeadService {
         res.setStreetAddress(row.getStreetAddress());
         res.setProjectId(row.getProjectId());
         res.setLeadType(row.getLeadType());
-        res.setStatus(getEffectiveLeadStatus(row));
+        res.setStatus(getEffectiveLeadStatus(row, leadsWithRequirements));
         res.setSvStatus(row.getSvStatus());
         res.setLeadGroupId(row.getAssignedGroupId());
         res.setLeadGroupName(groupNameMap.get(row.getAssignedGroupId()));
@@ -3350,7 +3391,14 @@ public class LeadService {
         res.setDuplicateOfLeadId(row.getDuplicateOfLeadId());
         res.setDuplicateOfLeadRef(row.getDuplicateOfLeadRef());
         res.setDuplicateOfLeadName(row.getDuplicateOfLeadName());
+        res.setDuplicateReason(row.getDuplicateReason());
         return res;
+    }
+
+    private LeadResponse toResponse(Lead row,
+                                    Map<Long, String> groupNameMap,
+                                    Map<Long, String> userNameMap) {
+        return toResponse(row, groupNameMap, userNameMap, null);
     }
 
     @Transactional(readOnly = true)
@@ -3638,15 +3686,22 @@ public class LeadService {
             String mobileNorm = normalizeMobile(contact.getMobile());
             String emailNorm = normalizeEmail(contact.getEmail());
             Lead match = null;
+            String reason = null;
             if (StringUtils.hasText(mobileNorm)) {
                 match = leadRepository
                         .findFirstByDeletedFalseAndIsDuplicateFalseAndMobileNormalizedOrderByCreatedAtDesc(mobileNorm)
                         .orElse(null);
+                if (match != null) {
+                    reason = "Mobile number matches an existing lead";
+                }
             }
             if (match == null && StringUtils.hasText(emailNorm)) {
                 match = leadRepository
                         .findFirstByDeletedFalseAndIsDuplicateFalseAndEmailNormalizedOrderByCreatedAtDesc(emailNorm)
                         .orElse(null);
+                if (match != null) {
+                    reason = "Email matches an existing lead";
+                }
             }
             if (match != null) {
                 CheckDuplicatesContactResponse res = new CheckDuplicatesContactResponse();
@@ -3655,6 +3710,7 @@ public class LeadService {
                 res.setMatchedLeadId(match.getId());
                 res.setMatchedLeadRef(match.getLeadId());
                 res.setMatchedLeadName(match.getName());
+                res.setDuplicateReason(reason);
                 results.add(res);
             }
         }
@@ -3684,21 +3740,29 @@ public class LeadService {
             String mobileNorm = row.getMobileNormalized();
             String emailNorm = row.getEmailNormalized();
             Lead match = null;
+            String reason = null;
             if (StringUtils.hasText(mobileNorm)) {
                 match = leadRepository
                         .findFirstByDeletedFalseAndIsDuplicateFalseAndMobileNormalizedAndIdNotOrderByCreatedAtDesc(mobileNorm, leadId)
                         .orElse(null);
+                if (match != null) {
+                    reason = "Mobile number matches an existing lead";
+                }
             }
             if (match == null && StringUtils.hasText(emailNorm)) {
                 match = leadRepository
                         .findFirstByDeletedFalseAndIsDuplicateFalseAndEmailNormalizedAndIdNotOrderByCreatedAtDesc(emailNorm, leadId)
                         .orElse(null);
+                if (match != null) {
+                    reason = "Email matches an existing lead";
+                }
             }
             if (match != null) {
                 ConvertDuplicateResponse res = new ConvertDuplicateResponse();
                 res.setStillDuplicate(true);
                 res.setMatchedLeadRef(match.getLeadId());
                 res.setMatchedLeadName(match.getName());
+                res.setMatchedLeadReason(reason);
                 return res;
             }
         }
@@ -3706,6 +3770,7 @@ public class LeadService {
         row.setDuplicateOfLeadId(null);
         row.setDuplicateOfLeadRef(null);
         row.setDuplicateOfLeadName(null);
+        row.setDuplicateReason(null);
         row.setStatus("New Lead");
         leadRepository.save(row);
         auditService.log("LEAD_CONVERT_DUPLICATE", "Converted duplicate lead " + row.getLeadId() + " to new lead", actor.getEmail());
@@ -3744,11 +3809,15 @@ public class LeadService {
         };
     }
 
-    private String getEffectiveLeadStatus(Lead row) {
-        if (shouldPromoteLeadToRequirementStatus(row)) {
+    private String getEffectiveLeadStatus(Lead row, java.util.Set<Long> leadsWithRequirements) {
+        if (shouldPromoteLeadToRequirementStatus(row, leadsWithRequirements)) {
             return "Requirement";
         }
         return row == null ? null : row.getStatus();
+    }
+
+    private String getEffectiveLeadStatus(Lead row) {
+        return getEffectiveLeadStatus(row, null);
     }
 
     private void promoteLeadToRequirementStatusIfNeeded(Lead row) {
@@ -3757,7 +3826,7 @@ public class LeadService {
         }
     }
 
-    private boolean shouldPromoteLeadToRequirementStatus(Lead row) {
+    private boolean shouldPromoteLeadToRequirementStatus(Lead row, java.util.Set<Long> leadsWithRequirements) {
         if (row == null || row.getId() == null) {
             return false;
         }
@@ -3768,7 +3837,14 @@ public class LeadService {
                 && !status.equals("interested")) {
             return false;
         }
+        if (leadsWithRequirements != null) {
+            return leadsWithRequirements.contains(row.getId());
+        }
         return requirementRepository.existsByLeadId(row.getId());
+    }
+
+    private boolean shouldPromoteLeadToRequirementStatus(Lead row) {
+        return shouldPromoteLeadToRequirementStatus(row, null);
     }
 
     private boolean isHigherOfficial(Role role) {
@@ -3778,6 +3854,9 @@ public class LeadService {
     private void sendLeadAssignmentEmails(Lead lead, User employee, User actor) {
         if (lead == null || employee == null || actor == null) {
             return;
+        }
+        if (!employee.getId().equals(actor.getId())) {
+            systemNotificationService.notifyUser(employee, "New Lead Assigned", "You have been assigned lead: " + lead.getName(), "/leads");
         }
 
         if (employee.getId().equals(actor.getId())) {
@@ -3957,3 +4036,6 @@ public class LeadService {
         return result;
     }
 }
+
+
+

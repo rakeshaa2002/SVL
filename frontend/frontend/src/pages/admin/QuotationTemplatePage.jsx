@@ -5,7 +5,8 @@ import {
   createQuotationTemplate,
   updateQuotationTemplate,
   deleteQuotationTemplate,
-  activateQuotationTemplate
+  activateQuotationTemplate,
+  deactivateQuotationTemplate
 } from "../../api/quotationTemplateApi";
 import "./QuotationPage.css";
 import "./QuotationTemplatePage.css";
@@ -161,14 +162,14 @@ export default function QuotationTemplatePage() {
 
   function handleToggleActive(tpl, event) {
     event.stopPropagation();
-    if (tpl.active) return; // Already active, cannot toggle off directly (must activate another)
-
-    activateQuotationTemplate(tpl.id)
+    // Any number of templates can be active at once — this just flips this one on/off.
+    const request = tpl.active ? deactivateQuotationTemplate(tpl.id) : activateQuotationTemplate(tpl.id);
+    request
       .then(() => {
         loadTemplates();
       })
       .catch((error) => {
-        alert(error?.response?.data?.message || "Failed to activate template.");
+        alert(error?.response?.data?.message || "Failed to update template status.");
       });
   }
 

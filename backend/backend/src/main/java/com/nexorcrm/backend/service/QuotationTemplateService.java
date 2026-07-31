@@ -21,8 +21,10 @@ public class QuotationTemplateService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> get() {
-        // Return active template, fallback to the first one, or empty map
-        return repo.findByActiveTrue()
+        // Return the first active template, fallback to the first template overall, or empty map.
+        // Kept for backward compatibility; callers that need to let the user pick among several
+        // active templates should use listAll() instead.
+        return repo.findAllByActiveTrue().stream().findFirst()
                 .or(() -> repo.findTopByOrderByIdAsc())
                 .map(this::toMap)
                 .orElseGet(HashMap::new);
@@ -72,25 +74,26 @@ public class QuotationTemplateService {
         QuotationTemplate tpl = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Template not found with id: " + id));
         if (Boolean.TRUE.equals(tpl.getActive())) {
-            throw new IllegalStateException("Cannot delete the active template. Please activate another template first.");
+            throw new IllegalStateException("Cannot delete an active template. Please deactivate it first.");
         }
         repo.delete(tpl);
     }
 
+    // Activating/deactivating a template no longer affects other templates — any number of
+    // templates can be active at once, and the caller picks which one to use per quotation.
     @Transactional
     public Map<String, Object> activate(Long id) {
         QuotationTemplate target = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Template not found with id: " + id));
-        
-        // Deactivate all templates
-        List<QuotationTemplate> templates = repo.findAll();
-        for (QuotationTemplate t : templates) {
-            t.setActive(false);
-        }
-        repo.saveAll(templates);
-
-        // Activate the target template
         target.setActive(true);
+        return toMap(repo.save(target));
+    }
+
+    @Transactional
+    public Map<String, Object> deactivate(Long id) {
+        QuotationTemplate target = repo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Template not found with id: " + id));
+        target.setActive(false);
         return toMap(repo.save(target));
     }
 

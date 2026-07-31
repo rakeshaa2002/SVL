@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence } from "motion/react";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import CustomerWizardModal from "../../components/admin/CustomerWizardModal";
 import { useCreateCustomerWizard } from "../../hooks/useCreateCustomerWizard";
 import { getUsers, createUser, deleteUser } from "../../api/userAdminApi";
@@ -10,7 +12,95 @@ import PageSizeSelector from "../../components/admin/PageSizeSelector";
 import { validatePhoneNumber } from "../../utils/phoneUtils";
 import api from "../../utils/api";
 
+const EXPORT_COLUMNS = [
+  { key: "customerId", label: "Customer ID", get: (r) => r.customerId || "-" },
+  { key: "companyName", label: "Company Name", get: (r) => r.companyName || "-" },
+  { key: "contactPerson", label: "Contact Person", get: (r) => r.contactPerson || "-" },
+  { key: "emailAddress", label: "Email", get: (r) => r.emailAddress || "-" },
+  { key: "mobileNumber", label: "Phone", get: (r) => r.mobileNumber || "-" },
+  { key: "gstNumber", label: "GST Number", get: (r) => r.gstNumber || "-" },
+  { key: "businessType", label: "Business Type", get: (r) => r.businessType || "-" },
+  { key: "billingAddress", label: "Billing Address", get: (r) => r.billingAddress || "-" },
+];
+
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportCustomersExcel(rows, columns) {
+  const escapeXml = (unsafe) =>
+    String(unsafe ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const headerHtml = `      <tr>${columns.map((c) => `<th>${escapeXml(c.label)}</th>`).join("")}</tr>`;
+  const rowsHtml = rows.map(
+    (row) => `      <tr>${columns.map((c) => `<td>${escapeXml(c.get(row))}</td>`).join("")}</tr>`
+  ).join("\n");
+
+  const template = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<!--[if gte mso 9]>
+<xml>
+  <x:ExcelWorkbook>
+    <x:ExcelWorksheets>
+      <x:ExcelWorksheet>
+        <x:Name>Customers</x:Name>
+        <x:WorksheetOptions>
+          <x:DisplayGridlines/>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet>
+    </x:ExcelWorksheets>
+  </x:ExcelWorkbook>
+</xml>
+<![endif]-->
+<meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+</head>
+<body>
+  <table>
+    <thead>
+${headerHtml}
+    </thead>
+    <tbody>
+${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+  downloadTextFile(`customers-${Date.now()}.xls`, template, "application/vnd.ms-excel;charset=utf-8;");
+}
+
+function exportCustomersPdf(rows, columns) {
+  const doc = new jsPDF({ orientation: columns.length > 5 ? "landscape" : "portrait", unit: "pt", format: "a4" });
+  doc.setFontSize(14);
+  doc.text("Customers List", 40, 40);
+  doc.setFontSize(10);
+  doc.text(`Generated: ${new Date().toLocaleString()}`, 40, 58);
+
+  autoTable(doc, {
+    startY: 70,
+    head: [columns.map((c) => c.label)],
+    body: rows.map((row) => columns.map((c) => c.get(row))),
+    theme: "striped",
+    styles: { fontSize: 9, cellPadding: 6 },
+    headStyles: { fillColor: [59, 130, 246] },
+  });
+
+  doc.save(`customers-${Date.now()}.pdf`);
+}
+
 export default function CustomerPage() {
+  const navigate = useNavigate();
   const { showSuccess, showError } = useToast();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -19,8 +109,15 @@ export default function CustomerPage() {
 
   // Search & Pagination states
   const [searchText, setSearchText] = useState("");
+  const [typeFilter, setTypeFilter] = useState("All");
+  const [sortOrder, setSortOrder] = useState("id-desc");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormat, setExportFormat] = useState("pdf");
+  const [exportCols, setExportCols] = useState(() =>
+    Object.fromEntries(EXPORT_COLUMNS.map((c) => [c.key, true]))
+  );
 
   const {
     form,
@@ -51,33 +148,81 @@ export default function CustomerPage() {
     load();
   }, []);
 
-  // Reset page when search changes
+  // Reset page when search or filters change
   useEffect(() => {
     setPage(1);
-  }, [searchText]);
+  }, [searchText, typeFilter, sortOrder]);
 
-  const ordered = useMemo(
-    () => [...rows].sort((a, b) => (b.id || 0) - (a.id || 0)),
-    [rows],
-  );
+  const availableTypes = useMemo(() => {
+    const types = new Set();
+    rows.forEach((r) => {
+      if (r.businessType && r.businessType.trim()) {
+        types.add(r.businessType.trim());
+      }
+    });
+    return Array.from(types).sort();
+  }, [rows]);
 
   const filteredRows = useMemo(() => {
+    let list = [...rows];
+
+    if (typeFilter !== "All") {
+      list = list.filter((r) => (r.businessType || "").trim() === typeFilter);
+    }
+
     const term = searchText.toLowerCase().trim();
-    if (!term) return ordered;
-    return ordered.filter((r) => {
-      const company = String(r.companyName || "").toLowerCase();
-      const contact = String(r.contactPerson || "").toLowerCase();
-      const email = String(r.emailAddress || "").toLowerCase();
-      const custId = String(r.customerId || "").toLowerCase();
-      return company.includes(term) || contact.includes(term) || email.includes(term) || custId.includes(term);
+    if (term) {
+      list = list.filter((r) => {
+        const company = String(r.companyName || "").toLowerCase();
+        const contact = String(r.contactPerson || "").toLowerCase();
+        const email = String(r.emailAddress || "").toLowerCase();
+        const custId = String(r.customerId || "").toLowerCase();
+        return company.includes(term) || contact.includes(term) || email.includes(term) || custId.includes(term);
+      });
+    }
+
+    list.sort((a, b) => {
+      if (sortOrder === "id-desc") return (b.id || 0) - (a.id || 0);
+      if (sortOrder === "id-asc") return (a.id || 0) - (b.id || 0);
+      if (sortOrder === "company-asc") return String(a.companyName || "").localeCompare(String(b.companyName || ""));
+      if (sortOrder === "company-desc") return String(b.companyName || "").localeCompare(String(a.companyName || ""));
+      if (sortOrder === "type-asc") return String(a.businessType || "").localeCompare(String(b.businessType || ""));
+      return 0;
     });
-  }, [ordered, searchText]);
+
+    return list;
+  }, [rows, typeFilter, searchText, sortOrder]);
+
+  const handleResetFilters = () => {
+    setSearchText("");
+    setTypeFilter("All");
+    setSortOrder("id-desc");
+    setPage(1);
+  };
+
+  const isFiltered = searchText !== "" || typeFilter !== "All" || sortOrder !== "id-desc";
 
   const totalPages = Math.ceil(filteredRows.length / pageSize);
   const pagedRows = useMemo(() => {
     const start = (page - 1) * pageSize;
     return filteredRows.slice(start, start + pageSize);
   }, [filteredRows, page, pageSize]);
+
+  const toggleExportCol = (key) => {
+    setExportCols((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const activeExportColumns = EXPORT_COLUMNS.filter((c) => exportCols[c.key]);
+
+  const runCustomExport = () => {
+    if (activeExportColumns.length === 0) return;
+    if (exportFormat === "excel") {
+      exportCustomersExcel(filteredRows, activeExportColumns);
+    } else {
+      exportCustomersPdf(filteredRows, activeExportColumns);
+    }
+    setShowExportModal(false);
+  };
 
   const handleSave = async (e) => {
     e?.preventDefault?.();
@@ -103,17 +248,49 @@ export default function CustomerPage() {
 
     setSaving(true);
     try {
-      await createUser({
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
-        username: form.email.trim(),
-        email: form.email.trim(),
-        password: form.password || "Customer@123", // fallback password
-        confirmPassword: form.password || "Customer@123",
-        role: "CUSTOMER",
+      const fullName = `${form.firstName.trim()} ${form.lastName.trim()}`.trim();
+
+      // Create the customer record first — this list reads from /api/v1/customers, so
+      // without it the new customer never appears here regardless of the login account.
+      await api.post("/api/v1/customers", {
+        companyName: fullName,
+        contactPerson: fullName,
+        emailAddress: form.email.trim(),
+        mobileNumber: `${form.countryCode || ""}${form.phone || ""}`.trim(),
       });
 
-      showSuccess("Customer account created successfully!");
+      // The portal login is secondary: if it fails the customer still exists, so say
+      // so plainly rather than reporting a blanket failure for a partial success.
+      let loginError = "";
+      try {
+        await createUser({
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          username: form.email.trim(),
+          email: form.email.trim(),
+          password: form.password || "Customer@123", // fallback password
+          confirmPassword: form.password || "Customer@123",
+          role: "CUSTOMER",
+        });
+      } catch (loginErr) {
+        loginError = extractApiErrorMessage(loginErr, "portal login could not be created");
+      }
+
+      // An account already existing for this email is the expected outcome, not a
+      // failure — the customer has a working login either way, so don't alarm the user.
+      // Be explicit that the password typed here was NOT applied to that existing
+      // account, otherwise the admin hands the customer a password that won't work.
+      const loginAlreadyExisted = /already exists|already registered|duplicate/i.test(loginError);
+      const loginId = form.email.trim();
+      if (!loginError) {
+        showSuccess(`Customer created. They sign in with ${loginId}.`);
+      } else if (loginAlreadyExisted) {
+        showSuccess(
+          `Customer saved. A login already existed for ${loginId}, so its existing password was kept — the password entered here was not applied.`,
+        );
+      } else {
+        showError(`Customer saved, but ${loginError}`);
+      }
       closeModal();
       await load();
     } catch (e) {
@@ -163,16 +340,89 @@ export default function CustomerPage() {
         <div className="card-body">
           {/* Controls Bar */}
           <div className="leads-controls-bar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-            <div className="d-flex align-items-center gap-2 p-1 border" style={{ borderRadius: 12, backgroundColor: "#f8fafc", width: "100%", maxWidth: 350 }}>
-              <i className="ti ti-search text-muted ms-2" style={{ fontSize: "1.1rem" }} />
-              <input
-                type="text"
-                className="form-control border-0 bg-transparent shadow-none"
-                placeholder="Search customers..."
-                style={{ height: 36, fontSize: "0.9rem" }}
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-              />
+            <div className="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+              <div className="position-relative" style={{ width: "100%", maxWidth: 300 }}>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Search customers..."
+                  style={{ height: 42, borderRadius: 10, paddingLeft: 38, fontSize: "0.9rem", backgroundColor: "#fff", borderColor: "#dee2e6" }}
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                />
+                <i className="ti ti-search position-absolute text-muted" style={{ left: 14, top: "50%", transform: "translateY(-50%)", fontSize: "1.1rem", pointerEvents: "none" }} />
+              </div>
+
+              {availableTypes.length > 0 && (
+                <div className="d-flex align-items-center gap-1">
+                  <span className="text-muted small fw-semibold">Type:</span>
+                  <select
+                    className="form-select form-select-sm"
+                    style={{ width: "auto", minWidth: 130, height: 42, borderRadius: 10, borderColor: "#dee2e6" }}
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value)}
+                  >
+                    <option value="All">All Types</option>
+                    {availableTypes.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="d-flex align-items-center gap-1">
+                <span className="text-muted small fw-semibold">Sort:</span>
+                <select
+                  className="form-select form-select-sm"
+                  style={{ width: "auto", minWidth: 160, height: 42, borderRadius: 10, borderColor: "#dee2e6" }}
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                >
+                  <option value="id-desc">ID (Newest First)</option>
+                  <option value="id-asc">ID (Oldest First)</option>
+                  <option value="company-asc">Company Name (A-Z)</option>
+                  <option value="company-desc">Company Name (Z-A)</option>
+                  <option value="type-asc">Business Type</option>
+                </select>
+              </div>
+
+              {isFiltered && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1"
+                  style={{ height: 42, borderRadius: 10, padding: "0 14px", fontWeight: "500" }}
+                  onClick={handleResetFilters}
+                  title="Reset filters"
+                >
+                  <i className="ti ti-x" /> Reset
+                </button>
+              )}
+            </div>
+
+            <div className="dropdown">
+              <button className="btn btn-white border d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown" style={{ height: 42, borderRadius: 10, padding: "0 16px", fontWeight: "500" }}>
+                <i className="ti ti-download text-muted" />Export
+              </button>
+              <ul className="dropdown-menu dropdown-menu-end p-2">
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportCustomersPdf(filteredRows, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-pdf me-1 text-danger" />Export as PDF
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => exportCustomersExcel(filteredRows, EXPORT_COLUMNS)}>
+                    <i className="ti ti-file-type-xls me-1 text-success" />Export as Excel
+                  </button>
+                </li>
+                <li><hr className="dropdown-divider" /></li>
+                <li>
+                  <button type="button" className="dropdown-item rounded-1" onClick={() => setShowExportModal(true)}>
+                    <i className="ti ti-columns me-1 text-primary" />Custom Column Export...
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
 

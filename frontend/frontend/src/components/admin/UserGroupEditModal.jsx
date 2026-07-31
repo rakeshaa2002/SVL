@@ -77,8 +77,6 @@ export default function UserGroupEditModal({
   isTeamLead,
   departmentMultiSelect = false,
   showDesignationPicker = true,
-  selectedUserId,
-  onUserSelect,
   assignableUsers,
   members,
   onAddMember,
@@ -278,25 +276,26 @@ export default function UserGroupEditModal({
       >
         <div className="mb-3">
           <label className="form-label">Add Users</label>
-          <div className="d-flex gap-2">
-            <select
-              className="form-select user-group-edit-input"
-              value={selectedUserId}
-              onChange={(e) => onUserSelect(e.target.value)}
-            >
-              <option value="">Select Add Users</option>
-              {memberAssignableUsers
-                .filter((userItem) => !members.some((member) => String(member.userId) === String(userItem.id)))
-                .map((userItem) => (
-                  <option key={userItem.id} value={userItem.id}>
-                    {userItem.username} ({userItem.role || "USER"})
-                  </option>
-                ))}
-            </select>
-            <button className="btn btn-primary" onClick={onAddMember} disabled={!selectedUserId || loading}>
-              Add
-            </button>
-          </div>
+          <select
+            className="form-select user-group-edit-input"
+            value=""
+            onChange={(e) => {
+              const userId = e.target.value;
+              if (userId) onAddMember(userId);
+              e.target.value = "";
+            }}
+            disabled={loading}
+          >
+            <option value="">Select Add Users</option>
+            {memberAssignableUsers
+              .filter((userItem) => !members.some((member) => String(member.userId) === String(userItem.id)))
+              .map((userItem) => (
+                <option key={userItem.id} value={userItem.id}>
+                  {userItem.username} ({userItem.role || "USER"})
+                </option>
+              ))}
+          </select>
+          <div className="form-text">Selected users are staged here and saved when you click "Save Group".</div>
         </div>
 
         <div className="table-responsive user-group-members-table">

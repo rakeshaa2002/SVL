@@ -13,7 +13,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/service-categories")
-@CrossOrigin(origins = "http://localhost:3000")
+@CrossOrigin(origins = "https://erp.svlpackaging.com")
 public class ServiceCategoryController {
 
     private final ServiceCategoryService service;

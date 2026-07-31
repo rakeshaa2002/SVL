@@ -3,7 +3,7 @@
 .product-field-config-container {
   display: flex;
   gap: 15px;
-  min-height: calc(100vh - 200px);
+  height: calc(100vh - 160px);
   background: #f8f9fa;
   padding: 20px;
 }
@@ -603,7 +603,7 @@
 .pfc-options-header {
   padding: 8px 12px;
   border-bottom: 1px solid #e9ecef;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
 }
 
 .pfc-options-items {
@@ -673,7 +673,7 @@
 .pfc-edit-section {
   border: 1px solid #e9ecef;
   border-radius: 10px;
-  background: #fff;
+  background: var(--bs-card-bg, #ffffff);
   padding: 16px;
 }
 
