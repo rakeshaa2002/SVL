@@ -219,15 +219,14 @@ export const adminSidebarSections = [
         ],
         children: [
           { label: "My Attendance", href: "/my-attendance", accessAny: ["my-attendance"] },
-          { label: "Attendance Admin", href: "/attendance-admin", accessAny: ["attendance", "attendance-admin"] },
-          { label: "Attendance Employee", href: "/attendance-employee", accessAny: ["attendance", "attendance-employee"] },
-          { label: "Leaves", href: "/leaves", accessAny: ["attendance", "leaves"] },
-          { label: "Leave Policy", href: "/leave-settings", accessAny: ["attendance", "leave-settings"] },
+          { label: "Attendance Admin", href: "/attendance-admin", accessAny: ["attendance", "attendance-admin"], rolesAny: ["SUPER_ADMIN", "ADMIN"] },
+          { label: "Leaves", href: "/leaves", accessAny: ["attendance", "leaves"], rolesAny: ["SUPER_ADMIN", "ADMIN"] },
+          { label: "Leave Policy", href: "/leave-settings", accessAny: ["attendance", "leave-settings"], rolesAny: ["SUPER_ADMIN", "ADMIN"] },
           // { label: "Leave Type", href: "/leave-type", accessAny: ["attendance", "leave-settings"] },
-          { label: "Timesheets", href: "/timesheets", accessAny: ["attendance", "timesheets"] },
+          { label: "Timesheets", href: "/timesheets", accessAny: ["attendance", "timesheets"], rolesAny: ["SUPER_ADMIN", "ADMIN"] },
 
-          { label: "Shift & Schedule", href: "/schedule-timing", accessAny: ["attendance", "schedule-timing"] },
-          { label: "Shift Assignment", href: "/shift-assignments", accessAny: ["shift-assignments"] },
+          { label: "Shift & Schedule", href: "/schedule-timing", accessAny: ["attendance", "schedule-timing"], rolesAny: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
+          { label: "Shift Assignment", href: "/shift-assignments", accessAny: ["shift-assignments"], rolesAny: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
         ],
       },
       {

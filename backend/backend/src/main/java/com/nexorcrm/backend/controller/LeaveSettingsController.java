@@ -7,12 +7,14 @@ import com.nexorcrm.backend.dto.LeaveTypeRequest;
 import com.nexorcrm.backend.dto.LeaveTypeResponse;
 import com.nexorcrm.backend.service.LeaveSettingsService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/leave-settings")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','MANAGER','TEAM_LEAD','EMPLOYEE')")
 public class LeaveSettingsController {
 
     private final LeaveSettingsService service;
@@ -27,16 +29,19 @@ public class LeaveSettingsController {
     }
 
     @PostMapping("/types")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public LeaveTypeResponse createType(@Valid @RequestBody LeaveTypeRequest request) {
         return service.createLeaveType(request);
     }
 
     @PutMapping("/types/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public LeaveTypeResponse updateType(@PathVariable Long id, @Valid @RequestBody LeaveTypeRequest request) {
         return service.updateLeaveType(id, request);
     }
 
     @DeleteMapping("/types/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public void deleteType(@PathVariable Long id) {
         service.deleteLeaveType(id);
     }
@@ -53,16 +58,19 @@ public class LeaveSettingsController {
     }
 
     @PostMapping("/policies")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public LeavePolicyResponse createPolicy(@Valid @RequestBody LeavePolicyRequest request) {
         return service.createPolicy(request);
     }
 
     @PutMapping("/policies/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public LeavePolicyResponse updatePolicy(@PathVariable Long id, @Valid @RequestBody LeavePolicyRequest request) {
         return service.updatePolicy(id, request);
     }
 
     @DeleteMapping("/policies/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public void deletePolicy(@PathVariable Long id) {
         service.deletePolicy(id);
     }
