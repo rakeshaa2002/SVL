@@ -1,0 +1,6 @@
+ALTER TABLE requirements ADD COLUMN IF NOT EXISTS owner_id BIGINT;
+ALTER TABLE requirements ADD COLUMN IF NOT EXISTS owner_name VARCHAR(255);
+ALTER TABLE requirements ADD COLUMN IF NOT EXISTS created_by_id BIGINT;
+ALTER TABLE requirements ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(255);
+ALTER TABLE requirements ADD COLUMN IF NOT EXISTS updated_by_id BIGINT;
+ALTER TABLE requirements ADD COLUMN IF NOT EXISTS updated_by_name VARCHAR(255);

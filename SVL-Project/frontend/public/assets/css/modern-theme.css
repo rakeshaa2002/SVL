@@ -1,0 +1,950 @@
+/* =========================================================================
+   Modern UI theme layer — loaded after style.css / custom.css.
+   Cosmetic-only overrides (color, type, radius, shadow, motion). Layout-
+   critical properties (position/display/width/transform/z-index) driven by
+   theme-script.js and the sidebar/mobile-menu JS are left untouched.
+   ========================================================================= */
+
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+:root {
+  --mui-font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mui-font-heading: "Outfit", "Plus Jakarta Sans", sans-serif;
+
+  /* PYCORE.AI Ultra-Modern Electric Violet & Emerald Theme */
+  --mui-primary: #8b5cf6;
+  --mui-primary-dark: #6d28d9;
+  --mui-primary-light: #c084fc;
+  --mui-primary-50: #f5f3ff;
+  --mui-accent: #10b981;
+
+  --mui-ink: #0f172a;
+  --mui-body: #334155;
+  --mui-muted: #64748b;
+  --mui-faint: #94a3b8;
+  --mui-border: #e2e8f0;
+  --mui-surface: #ffffff;
+  --mui-surface-2: #f8fafc;
+  --mui-surface-3: #f3f4f6;
+
+  --mui-success: #10b981;
+  --mui-warning: #f59e0b;
+  --mui-danger: #f43f5e;
+  --mui-info: #06b6d4;
+
+  --mui-radius-sm: 10px;
+  --mui-radius: 16px;
+  --mui-radius-lg: 20px;
+  --mui-radius-xl: 26px;
+
+  --mui-shadow-sm: 0 2px 6px -1px rgba(139, 92, 246, 0.05), 0 1px 4px -1px rgba(15, 23, 42, 0.04);
+  --mui-shadow: 0 10px 25px -5px rgba(139, 92, 246, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+  --mui-shadow-lg: 0 20px 38px -10px rgba(139, 92, 246, 0.15), 0 10px 20px -15px rgba(15, 23, 42, 0.07);
+
+  --mui-header-h: 74px;
+  --mui-header-bg: linear-gradient(135deg, #0a172c 0%, #0f274c 50%, #16386d 100%);
+  --mui-header-border: rgba(59, 130, 246, 0.25);
+  --mui-header-text: #eff6ff;
+  --mui-header-text-dim: rgba(219, 234, 254, 0.85);
+  --mui-shadow-primary: 0 8px 20px -4px rgba(139, 92, 246, 0.45);
+
+  --mui-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ---------- Base typography ---------- */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body,
+button,
+input,
+select,
+textarea,
+.btn,
+.form-control,
+.form-select {
+  font-family: var(--mui-font) !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  color: var(--mui-body) !important;
+  background-color: #f8fafc !important;
+  background-image:
+    radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.08) 0px, transparent 55%),
+    radial-gradient(at 100% 0%, rgba(16, 185, 129, 0.05) 0px, transparent 45%),
+    radial-gradient(at 50% 100%, rgba(192, 132, 252, 0.07) 0px, transparent 60%) !important;
+  background-attachment: fixed !important;
+  letter-spacing: 0;
+  line-height: 1.5;
+  font-feature-settings: "cv11", "ss01", "cv01";
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.card-title,
+.page-title,
+.leads-header-title {
+  font-family: var(--mui-font-heading) !important;
+  color: var(--mui-ink) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.025em;
+}
+
+a {
+  color: var(--mui-primary);
+}
+
+::selection {
+  background: var(--mui-primary-light);
+  color: #fff;
+}
+
+/* ---------- Scrollbars ---------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c7cede transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c7cede;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a7b0c6;
+}
+
+/* ---------- Smooth, scoped transitions ---------- */
+
+a,
+button,
+.btn,
+.card,
+.nav-link,
+.dropdown-item,
+input,
+select,
+textarea,
+.form-control,
+.form-select,
+.badge,
+.avatar,
+.sidebar-menu li a,
+.page-link {
+  transition: background-color 0.18s var(--mui-ease), border-color 0.18s var(--mui-ease),
+    box-shadow 0.18s var(--mui-ease), color 0.18s var(--mui-ease), transform 0.18s var(--mui-ease),
+    opacity 0.18s var(--mui-ease) !important;
+}
+
+/* ---------- Page content entrance ---------- */
+
+@keyframes mui-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-wrapper>.content {
+  animation: mui-fade-in 0.4s var(--mui-ease);
+}
+
+/* =========================================================================
+   Header / Topbar
+   ========================================================================= */
+
+.header {
+  height: var(--mui-header-h) !important;
+  background: var(--mui-header-bg) !important;
+  border-bottom: 1px solid var(--mui-header-border) !important;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.18) !important;
+}
+
+.header .main-header {
+  height: var(--mui-header-h) !important;
+  padding-right: 20px;
+}
+
+.header .header-left .logo img {
+  filter: none;
+}
+
+/* Confine the animated wave line (custom.css) to the right-hand icon cluster
+   instead of the full header width — it was tuned for the old light header. */
+.header::after {
+  display: none !important;
+}
+
+@media (max-width: 991.98px) {
+  .header .header-left {
+    height: 100% !important;
+    top: 0 !important;
+  }
+}
+
+.header-user,
+.header .user-menu {
+  height: 100%;
+}
+
+/* Bootstrap's .nav already makes .user-menu a flex row; centre it in the taller bar */
+.header .user-menu {
+  align-items: center !important;
+}
+
+.btn-menubar {
+  width: 46px !important;
+  height: 46px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 14px !important;
+  background: rgba(59, 130, 246, 0.18) !important;
+  border: 1px solid rgba(147, 197, 253, 0.28) !important;
+  color: #eff6ff !important;
+  font-size: 1.35rem !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.btn-menubar i,
+.btn-menubar svg {
+  font-size: 1.35rem !important;
+  width: 1.35rem !important;
+  height: 1.35rem !important;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+.btn-menubar:hover {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+  transform: translateY(-2px) scale(1.06) !important;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.55) !important;
+}
+
+.btn-menubar:hover i,
+.btn-menubar:hover svg {
+  transform: scale(1.18) rotate(5deg) !important;
+}
+
+.header .bar-icon span {
+  background-color: var(--mui-header-text) !important;
+}
+
+.header .notifications-dropdown .badge,
+.header .apps-dropdown .badge {
+  box-shadow: 0 0 0 2px #0a172c;
+}
+
+.header .profile-dropdown .avatar img,
+.header .avatar {
+  border-radius: 50% !important;
+}
+
+.header .profile-dropdown .avatar {
+  width: 46px !important;
+  height: 46px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25), 0 0 0 5px rgba(59, 130, 246, 0.4) !important;
+  border-radius: 50%;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.header .profile-dropdown .avatar:hover {
+  transform: scale(1.08) !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4), 0 0 0 6px #60a5fa !important;
+}
+
+.header .mobile-avatar-online,
+.header .avatar.online::before {
+  box-shadow: 0 0 0 2px #0a172c;
+}
+
+/* Customer / vendor portal header (shares .header base above) */
+
+.customer-topbar__brand .text-muted,
+.customer-topbar__name,
+.customer-topbar__profile {
+  color: var(--mui-header-text) !important;
+}
+
+.customer-topbar__brand .bg-light {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--mui-header-text) !important;
+}
+
+.customer-profile-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--mui-primary), var(--mui-accent));
+  cursor: pointer;
+  box-shadow: var(--mui-shadow-primary);
+}
+
+.customer-profile-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(59, 130, 246, 0.3);
+}
+
+.customer-profile-pill .profile-name {
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.82rem;
+  line-height: 1.1;
+}
+
+.customer-profile-pill .profile-role {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.68rem;
+}
+
+.customer-profile-dropdown,
+.chat-notify-dropdown {
+  border-radius: var(--mui-radius-lg) !important;
+  border: 1px solid var(--mui-border) !important;
+  box-shadow: var(--mui-shadow-lg) !important;
+}
+
+/* =========================================================================
+   Layout offsets — keep page content / sidebar clear of the taller header
+   ========================================================================= */
+
+.page-wrapper {
+  padding-top: var(--mui-header-h) !important;
+  transition: padding-top 0.25s var(--mui-ease);
+}
+
+/* The "Collapse" button on many pages (id="collapse-header") toggles
+   body.header-collapse. It's meant to hide that page's own stat-card
+   summary row (.collapsible-stats-row), not the global topbar — so
+   neutralize the theme's original rules, which targeted .header/.header-user
+   and left a broken half-collapsed sliver, and hide the marked row instead. */
+body.header-collapse .header {
+  transform: none !important;
+  width: auto !important;
+}
+
+/* .header-user's real default is display:contents (it's an "invisible"
+   wrapper so .user-menu's children lay out as direct flex items of
+   .main-header, which is what keeps them pinned to the right). Restoring
+   that exact value, not display:flex — flex would make .header-user a real
+   box that shrink-wraps its content instead of unwrapping, which is what
+   was dragging the icons over to sit right next to the logo. */
+body.header-collapse .header-user {
+  display: contents !important;
+}
+
+body.header-collapse .page-wrapper {
+  padding-top: var(--mui-header-h) !important;
+}
+
+body.header-collapse .collapsible-stats-row {
+  display: none !important;
+}
+
+.page-wrapper .content {
+  min-height: calc(100vh - var(--mui-header-h) - 55px);
+}
+
+.sidebar .sidebar-logo {
+  height: var(--mui-header-h) !important;
+  display: flex;
+  align-items: center;
+}
+
+.sidebar .slimScrollDiv {
+  top: var(--mui-header-h) !important;
+}
+
+/* =========================================================================
+   Sidebar
+   ========================================================================= */
+
+.sidebar {
+  background: linear-gradient(180deg, #0f0e17 0%, #171528 50%, #1e1b4b 100%) !important;
+  border-right: 1px solid rgba(139, 92, 246, 0.15) !important;
+}
+
+.sidebar .sidebar-menu ul li a {
+  border-radius: var(--mui-radius-sm) !important;
+  margin: 3px 12px;
+  color: rgba(243, 232, 255, 0.75) !important;
+  font-family: var(--mui-font) !important;
+  font-weight: 500;
+}
+
+.sidebar .sidebar-menu ul li a:hover {
+  background: rgba(139, 92, 246, 0.15) !important;
+  color: #fff !important;
+  transform: translateX(4px);
+}
+
+.sidebar .sidebar-menu>ul>li ul li a.active,
+.sidebar .sidebar-menu>ul>li ul>li.active a,
+.sidebar .sidebar-menu>ul li a.active,
+.sidebar .sidebar-menu ul li a.subdrop {
+  background: linear-gradient(135deg, var(--mui-primary), #6366f1) !important;
+  color: #fff !important;
+  box-shadow: var(--mui-shadow-primary);
+  font-weight: 600 !important;
+}
+
+.sidebar .sidebar-menu .menu-title span {
+  color: rgba(192, 132, 252, 0.75) !important;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-size: 0.7rem;
+}
+
+.sidebar-logo img {
+  filter: none;
+}
+
+.customer-sidebar {
+  background: #0f0e17 !important;
+}
+
+/* =========================================================================
+   Buttons
+   ========================================================================= */
+
+.btn {
+  border-radius: var(--mui-radius-sm) !important;
+  font-family: var(--mui-font-heading) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--mui-primary), #6366f1) !important;
+  border: none !important;
+  box-shadow: var(--mui-shadow-primary);
+  color: #ffffff !important;
+}
+
+.btn-primary:hover {
+  background: linear-gradient(135deg, #9366f9, #7c3aed) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -4px rgba(139, 92, 246, 0.6) !important;
+  color: #ffffff !important;
+}
+
+.btn-light {
+  background: var(--mui-surface-2) !important;
+  border-color: var(--mui-border) !important;
+  color: var(--mui-ink) !important;
+}
+
+.btn-outline-primary {
+  border-color: var(--mui-primary) !important;
+  color: var(--mui-primary) !important;
+}
+
+.btn-outline-primary:hover {
+  background: linear-gradient(135deg, var(--mui-primary), #6366f1) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  box-shadow: var(--mui-shadow-primary);
+}
+
+/* =========================================================================
+   Cards / surfaces
+   ========================================================================= */
+
+.card {
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  border-radius: var(--mui-radius) !important;
+  background: #ffffff !important;
+  box-shadow: var(--mui-shadow) !important;
+  transition: all 0.25s var(--mui-ease) !important;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--mui-shadow-lg), 0 0 0 1px rgba(139, 92, 246, 0.15) !important;
+}
+
+.card-header {
+  border-bottom: 1px solid var(--mui-border) !important;
+  background: transparent !important;
+  border-top-left-radius: var(--mui-radius) !important;
+  border-top-right-radius: var(--mui-radius) !important;
+}
+
+.card-footer {
+  border-top: 1px solid var(--mui-border) !important;
+  background: transparent !important;
+}
+
+.stats-info,
+.dash-widget,
+.dashboard-card {
+  border-radius: var(--mui-radius) !important;
+}
+
+/* =========================================================================
+   Tables
+   ========================================================================= */
+
+.table {
+  --bs-table-bg: transparent;
+}
+
+.table thead th {
+  text-transform: uppercase;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: #475569 !important;
+  background: rgba(248, 250, 252, 0.9) !important;
+  border-bottom: 2px solid rgba(139, 92, 246, 0.15) !important;
+  padding: 14px 16px !important;
+}
+
+.table tbody tr {
+  transition: background-color 0.15s ease !important;
+}
+
+.table tbody tr:hover {
+  background: linear-gradient(90deg, rgba(245, 243, 255, 0.85) 0%, rgba(237, 233, 254, 0.4) 100%) !important;
+}
+
+.table td,
+.table th {
+  border-color: var(--mui-border) !important;
+  vertical-align: middle;
+}
+
+/* No `overflow: hidden` here on purpose — every per-row "..." action
+   dropdown lives inside .table-responsive, and clipping this box clips
+   the dropdown menu the instant it opens near the table's edge (looks
+   like the menu "closes itself" immediately after opening). */
+.card .table-responsive {
+  border-radius: 0 0 var(--mui-radius) var(--mui-radius);
+}
+
+/* Bootstrap's .table-responsive sets only overflow-x:auto; per the CSS
+   overflow spec, an unset overflow-y (visible) next to a non-visible
+   overflow-x computes to overflow-y:auto too — so it silently clips any
+   dropdown-menu that opens near the table edge. Escape the clip only
+   while a dropdown inside it is actually open, so horizontal scrolling
+   on wide tables still works the rest of the time. */
+.table-responsive:has(.dropdown-menu.show) {
+  overflow: visible !important;
+}
+
+/* =========================================================================
+   Forms
+   ========================================================================= */
+
+.form-control,
+.form-select {
+  border-radius: var(--mui-radius-sm) !important;
+  border-color: var(--mui-border) !important;
+  /* background-color: var(--mui-surface) !important; */
+  transition: all 0.2s var(--mui-ease) !important;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.15), 0 4px 12px rgba(139, 92, 246, 0.08) !important;
+  background-color: #ffffff !important;
+}
+
+.input-group-text {
+  border-radius: var(--mui-radius-sm) !important;
+  border-color: var(--mui-border) !important;
+  background-color: var(--mui-surface-2) !important;
+}
+
+.form-label {
+  font-weight: 600;
+  color: var(--mui-ink);
+  font-size: 0.86rem;
+}
+
+/* =========================================================================
+   Badges / pills / avatars
+   ========================================================================= */
+
+.badge {
+  border-radius: 999px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
+  padding: 0.32rem 0.65rem !important;
+}
+
+.avatar {
+  border-radius: 50% !important;
+}
+
+.avatar.avatar-sm,
+.avatar.avatar-md,
+.avatar.avatar-lg {
+  border-radius: 50% !important;
+}
+
+/* =========================================================================
+   Dropdown menus
+   ========================================================================= */
+
+.dropdown-menu {
+  border-radius: var(--mui-radius-lg) !important;
+  border: 1px solid var(--mui-border) !important;
+  box-shadow: var(--mui-shadow-lg) !important;
+  padding: 8px !important;
+  animation: mui-dropdown-in 0.16s var(--mui-ease);
+}
+
+@keyframes mui-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dropdown-item {
+  border-radius: var(--mui-radius-sm) !important;
+  padding: 0.55rem 0.75rem !important;
+  font-weight: 500;
+}
+
+.dropdown-item:hover,
+.dropdown-item:focus {
+  background-color: var(--mui-primary-50) !important;
+  color: var(--mui-primary-dark) !important;
+}
+
+/* =========================================================================
+   Modals
+   ========================================================================= */
+
+.modal-content {
+  border-radius: var(--mui-radius-lg) !important;
+  border: none !important;
+  box-shadow: var(--mui-shadow-lg) !important;
+  overflow: hidden;
+}
+
+.modal-header {
+  border-bottom: 1px solid var(--mui-border) !important;
+}
+
+.modal-footer {
+  border-top: 1px solid var(--mui-border) !important;
+}
+
+.modal-backdrop.show {
+  opacity: 0.5 !important;
+  backdrop-filter: blur(2px);
+}
+
+/* =========================================================================
+   Misc: tabs, pagination, breadcrumbs, toasts
+   ========================================================================= */
+
+.nav-tabs .nav-link {
+  border-radius: var(--mui-radius-sm) var(--mui-radius-sm) 0 0 !important;
+  font-weight: 600;
+  color: var(--mui-muted) !important;
+}
+
+.nav-tabs .nav-link.active {
+  color: var(--mui-primary) !important;
+  border-bottom: 2px solid var(--mui-primary) !important;
+}
+
+.page-link {
+  border-radius: var(--mui-radius-sm) !important;
+  margin: 0 2px;
+  color: var(--mui-body) !important;
+  border-color: var(--mui-border) !important;
+}
+
+.page-item.active .page-link {
+  background: var(--mui-primary) !important;
+  border-color: var(--mui-primary) !important;
+}
+
+.breadcrumb-item+.breadcrumb-item::before {
+  color: var(--mui-faint);
+}
+
+.welcome-toast {
+  border-radius: var(--mui-radius) !important;
+  box-shadow: var(--mui-shadow-lg) !important;
+  background: linear-gradient(135deg, var(--mui-primary), var(--mui-accent)) !important;
+  font-weight: 600;
+}
+
+/* =========================================================================
+   Focus visibility (accessibility + "properly visible" readability)
+   ========================================================================= */
+
+a:focus-visible,
+button:focus-visible,
+.btn:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--mui-primary-light) !important;
+  outline-offset: 2px;
+}
+
+/* =========================================================================
+   Responsive polish
+   ========================================================================= */
+
+@media (max-width: 991.98px) {
+  .header .main-header {
+    padding-right: 8px;
+  }
+
+  .card {
+    border-radius: var(--mui-radius-sm) !important;
+  }
+}
+
+/* =========================================================================
+   Progress bars
+   ========================================================================= */
+
+.progress {
+  border-radius: 999px !important;
+  background-color: var(--mui-surface-2) !important;
+  overflow: hidden;
+}
+
+.progress-bar {
+  border-radius: 999px !important;
+  transition: width 0.6s var(--mui-ease) !important;
+}
+
+/* =========================================================================
+   Avatars & stacked groups
+   ========================================================================= */
+
+.avatar {
+  transition: transform 0.18s var(--mui-ease), box-shadow 0.18s var(--mui-ease) !important;
+}
+
+.avatar-list-stacked .avatar {
+  border: 2px solid var(--mui-surface) !important;
+}
+
+.avatar-list-stacked .avatar:hover {
+  transform: translateY(-2px) scale(1.06);
+  z-index: 2;
+  position: relative;
+}
+
+.avatar.online::before,
+.avatar.offline::before {
+  box-shadow: 0 0 0 2px var(--mui-surface);
+}
+
+/* =========================================================================
+   Soft badges / status pills
+   ========================================================================= */
+
+[class*="-subtle"] {
+  font-weight: 700 !important;
+  letter-spacing: 0.01em;
+}
+
+/* =========================================================================
+   Stat / dashboard widget cards — entrance stagger + accent
+   ========================================================================= */
+
+.stats-info,
+.dash-widget,
+.dashboard-card,
+.summary-card {
+  animation: mui-card-in 0.45s var(--mui-ease) backwards;
+}
+
+.page-wrapper .row>[class*="col-"]:nth-child(1) .stats-info,
+.page-wrapper .row>[class*="col-"]:nth-child(1) .dashboard-card,
+.page-wrapper .row>[class*="col-"]:nth-child(1) .summary-card {
+  animation-delay: 0.02s;
+}
+
+.page-wrapper .row>[class*="col-"]:nth-child(2) .stats-info,
+.page-wrapper .row>[class*="col-"]:nth-child(2) .dashboard-card,
+.page-wrapper .row>[class*="col-"]:nth-child(2) .summary-card {
+  animation-delay: 0.07s;
+}
+
+.page-wrapper .row>[class*="col-"]:nth-child(3) .stats-info,
+.page-wrapper .row>[class*="col-"]:nth-child(3) .dashboard-card,
+.page-wrapper .row>[class*="col-"]:nth-child(3) .summary-card {
+  animation-delay: 0.12s;
+}
+
+.page-wrapper .row>[class*="col-"]:nth-child(4) .stats-info,
+.page-wrapper .row>[class*="col-"]:nth-child(4) .dashboard-card,
+.page-wrapper .row>[class*="col-"]:nth-child(4) .summary-card {
+  animation-delay: 0.17s;
+}
+
+.page-wrapper .row>[class*="col-"]:nth-child(n+5) .stats-info,
+.page-wrapper .row>[class*="col-"]:nth-child(n+5) .dashboard-card,
+.page-wrapper .row>[class*="col-"]:nth-child(n+5) .summary-card {
+  animation-delay: 0.2s;
+}
+
+@keyframes mui-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* =========================================================================
+   Empty states
+   ========================================================================= */
+
+.empty-state,
+.no-data,
+.no-records {
+  color: var(--mui-muted);
+}
+
+.empty-state i,
+.empty-state svg,
+.no-data i,
+.no-records i {
+  color: var(--mui-faint);
+}
+
+/* =========================================================================
+   Skeleton loading shimmer (opt-in utility: add class="skeleton")
+   ========================================================================= */
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--mui-surface-2) !important;
+  border-radius: var(--mui-radius-sm);
+  color: transparent !important;
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: mui-shimmer 1.4s infinite;
+}
+
+@keyframes mui-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* =========================================================================
+   Tabs (rounded / solid variants used across list pages)
+   ========================================================================= */
+
+.nav-tabs-rounded .nav-link {
+  border-radius: 999px !important;
+}
+
+.nav-tabs-solid .nav-link.active {
+  background: var(--mui-primary) !important;
+  color: #fff !important;
+  box-shadow: var(--mui-shadow-primary);
+}
+
+/* =========================================================================
+   Header glass effect + reduced motion safety
+   ========================================================================= */
+
+@supports (backdrop-filter: blur(1px)) {
+  .header {
+    backdrop-filter: saturate(1.4) blur(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Fix for mini-sidebar icon alignment */
+.mini-sidebar:not(.expand-menu) .sidebar .sidebar-menu>ul>li>a {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  justify-content: center !important;
+  width: 100%;
+}
+
+.mini-sidebar:not(.expand-menu) .sidebar .sidebar-menu>ul>li>a i,
+.mini-sidebar:not(.expand-menu) .sidebar .sidebar-menu>ul>li>a svg {
+  margin-right: 0 !important;
+  margin-left: 0 !important;
+}
+
+
+.mini-sidebar:not(.expand-menu) .sidebar .sidebar-inner.slimscroll::-webkit-scrollbar {
+  width: 0 !important;
+  display: none !important;
+}
+
+.mini-sidebar:not(.expand-menu) .sidebar .sidebar-inner.slimscroll {
+  overflow: hidden !important;
+}

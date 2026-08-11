@@ -1,0 +1,545 @@
+.signin-shell {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  min-height: 100vh;
+  background: #f4f5f9;
+}
+
+.signin-shell * {
+  box-sizing: border-box;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.signin-grid {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
+}
+
+/* ---------- Left brand panel ---------- */
+
+.signin-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding: 3rem 3.5rem;
+  background: #0f172a;
+  color: #fff;
+}
+
+.signin-brand-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(10px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.signin-brand-blob-a {
+  width: 420px;
+  height: 420px;
+  top: -140px;
+  right: -140px;
+  background: radial-gradient(circle at 30% 30%, #ffb648, transparent 70%);
+}
+
+.signin-brand-blob-b {
+  width: 360px;
+  height: 360px;
+  bottom: -160px;
+  left: -120px;
+  background: radial-gradient(circle at 60% 60%, #9b5cf6, transparent 70%);
+}
+
+.signin-brand-blob-c {
+  width: 220px;
+  height: 220px;
+  bottom: 18%;
+  right: 8%;
+  background: radial-gradient(circle at 50% 50%, #ff8a3d, transparent 70%);
+  opacity: 0.35;
+}
+
+.signin-brand-top,
+.signin-brand-content,
+.signin-brand-footer {
+  position: relative;
+  z-index: 2;
+}
+
+.signin-brand-logo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 26px 16px 18px;
+  background: linear-gradient(155deg, #14192b 0%, #0a0d16 100%);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.4),
+    0 4px 14px rgba(255, 111, 3, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  margin-bottom: 2.5rem;
+}
+
+.signin-brand-logo-img {
+  height: 110px;
+  width: auto;
+  display: block;
+  border-radius: 10px;
+  /* box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.08); */
+  margin-bottom: 2.5rem;
+}
+
+.signin-brand-logo-mark {
+  flex-shrink: 0;
+  display: block;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+}
+
+.signin-brand-logo-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.05;
+}
+
+.signin-brand-logo-svl {
+  font-size: 2.05rem;
+  font-weight: 800;
+  font-style: italic;
+  color: #ff3b3b;
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 10px rgba(255, 59, 59, 0.45);
+}
+
+.signin-brand-logo-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #f4f5f9;
+}
+
+.signin-brand-content h1 {
+  font-size: 2.35rem;
+  font-weight: 800;
+  line-height: 1.15;
+  margin-bottom: 0.9rem;
+  max-width: 460px;
+  color: #ffffff !important;
+}
+
+.signin-brand-content p {
+  font-size: 1rem;
+  color: rgba(255, 255, 255, 0.82);
+  max-width: 420px;
+  margin-bottom: 2rem;
+}
+
+.signin-feature-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.signin-feature {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.92rem;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.signin-feature-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 1.05rem;
+}
+
+.signin-brand-footer {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* ---------- Right form panel ---------- */
+
+.signin-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem 1.5rem;
+}
+
+.signin-card {
+  width: 100%;
+  max-width: 420px;
+}
+
+.signin-card-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f86f03;
+  margin-bottom: 0.6rem;
+}
+
+.signin-title {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #16121f;
+  margin-bottom: 0.35rem;
+}
+
+.signin-subtitle {
+  color: #6b7280;
+  font-size: 0.92rem;
+  margin-bottom: 1.75rem;
+}
+
+.signin-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  background: #f1f2f6;
+  border-radius: 12px;
+  margin-bottom: 1.6rem;
+}
+
+.signin-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #6b7280;
+  font-size: 0.88rem;
+  font-weight: 700;
+  transition: all 0.2s ease;
+}
+
+.signin-tab.active {
+  background: #fff;
+  color: #16121f;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.signin-tab:not(.active):hover {
+  color: #f86f03;
+}
+
+.signin-field {
+  margin-bottom: 1.05rem;
+}
+
+.signin-field label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 6px;
+}
+
+.signin-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #f8fafc;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 0 14px;
+  height: 52px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.signin-input-wrap:focus-within {
+  border-color: #f86f03;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(248, 111, 3, 0.12);
+}
+
+.signin-input-wrap input:focus,
+.signin-input-wrap input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.signin-input-wrap i {
+  color: #9ca3af;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+  transition: color 0.18s ease;
+}
+
+.signin-input-wrap:focus-within i {
+  color: #f86f03;
+}
+
+.signin-input-wrap input {
+  flex: 1;
+  background: none;
+  outline: none;
+  border: none;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #16121f;
+  padding: 0 10px;
+  min-width: 0;
+}
+
+.signin-input-wrap input::placeholder {
+  color: #9ca3af;
+  font-weight: 400;
+}
+
+.signin-toggle {
+  border: none;
+  background: transparent;
+  color: #9ca3af;
+  padding: 4px;
+  display: inline-flex;
+  flex-shrink: 0;
+  transition: color 0.18s ease;
+}
+
+.signin-toggle:hover {
+  color: #6b7280;
+}
+
+.signin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -0.2rem 0 1.3rem;
+}
+
+.signin-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: #4b5563;
+  cursor: pointer;
+  user-select: none;
+}
+
+.signin-remember input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #f86f03;
+}
+
+.signin-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.87rem;
+  margin-bottom: 1.1rem;
+}
+
+.signin-submit {
+  width: 100%;
+  height: 52px;
+  border: none;
+  outline: none;
+  border-radius: 12px;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.98rem;
+  letter-spacing: 0.01em;
+  background: linear-gradient(120deg, #f86f03, #ff9838);
+  box-shadow: 0 10px 24px rgba(248, 111, 3, 0.28);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.signin-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 28px rgba(248, 111, 3, 0.34);
+}
+
+.signin-submit:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.signin-submit:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.signin-footnote {
+  text-align: center;
+  color: #9ca3af;
+  font-size: 0.82rem;
+  margin-top: 1.6rem;
+}
+
+@media (max-width: 992px) {
+  .signin-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .signin-brand {
+    padding: 2.25rem 1.75rem;
+    min-height: 280px;
+  }
+
+  .signin-brand-content h1 {
+    font-size: 1.6rem;
+  }
+
+  .signin-brand-content p {
+    margin-bottom: 1.25rem;
+  }
+
+  .signin-feature-list {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .signin-brand {
+    padding: 1.75rem 1.25rem;
+    min-height: 220px;
+  }
+
+  .signin-panel {
+    padding: 2rem 1.1rem;
+  }
+
+  .signin-title {
+    font-size: 1.5rem;
+  }
+}
+
+/* 3D Advanced Animated Moving Background */
+.signin-3d-fx {
+  position: absolute;
+  inset: 0;
+  perspective: 1000px;
+  overflow: hidden;
+  z-index: 0;
+  background: #020617;
+}
+
+/* Fading overlay so the grids transition smoothly in the distance */
+.signin-3d-fx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, transparent 0%, #020617 80%), linear-gradient(to bottom, #020617 0%, transparent 0%, transparent 100%, #020617 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.signin-3d-grid-floor {
+  position: absolute;
+  top: 50%;
+  left: -50%;
+  width: 200%;
+  height: 150vh;
+  background-image:
+    linear-gradient(rgba(242, 101, 34, 0.4) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(242, 101, 34, 0.4) 1px, transparent 1px);
+  background-size: 60px 60px;
+  transform-origin: center top;
+  animation: bg3dgrid 2s linear infinite;
+  z-index: 1;
+}
+
+.signin-3d-grid-ceiling {
+  position: absolute;
+  bottom: 50%;
+  left: -50%;
+  width: 200%;
+  height: 150vh;
+  background-image:
+    linear-gradient(rgba(100, 116, 139, 0.25) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(100, 116, 139, 0.25) 1px, transparent 1px);
+  background-size: 60px 60px;
+  transform-origin: center bottom;
+  animation: bg3dgrid-ceiling 2s linear infinite;
+  z-index: 1;
+}
+
+@keyframes bg3dgrid {
+  0% {
+    transform: rotateX(75deg) translateY(0);
+  }
+
+  100% {
+    transform: rotateX(75deg) translateY(60px);
+  }
+}
+
+@keyframes bg3dgrid-ceiling {
+  0% {
+    transform: rotateX(-75deg) translateY(0);
+  }
+
+  100% {
+    transform: rotateX(-75deg) translateY(-60px);
+  }
+}
+
+.signin-3d-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  z-index: 2;
+  animation: floatOrb 5s ease-in-out infinite alternate;
+}
+
+.orb-1 {
+  width: 300px;
+  height: 300px;
+  background: rgba(242, 101, 34, 0.15);
+  top: 10%;
+  left: 10%;
+}
+
+.orb-2 {
+  width: 250px;
+  height: 250px;
+  background: rgba(59, 130, 246, 0.15);
+  bottom: 20%;
+  right: 15%;
+  animation-duration: 9s;
+  animation-delay: -3s;
+}
+
+@keyframes floatOrb {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate(50px, -30px) scale(1.1);
+  }
+
+  100% {
+    transform: translate(-30px, 40px) scale(0.9);
+  }
+}

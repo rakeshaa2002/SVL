@@ -1,0 +1,39 @@
+838: <i className="ti ti-filter" style={{ fontSize: "1.2rem" }} /> Filter Criteria
+953: <div className="card border-0 shadow-sm mb-4 bg-white" style={{ borderRadius: 12 }}>
+956: <h3 className="fw-bold mb-1 text-slate-800" style={{ fontSize: "1.3rem" }}>User Admin</h3>
+958: <ol className="breadcrumb mb-0" style={{ fontSize: "0.85rem" }}>
+973: style={{
+983: <i className="ti ti-plus" style={{ fontSize: "1.1rem" }} />
+991: <div className="card border-0 shadow-sm bg-white" style={{ borderRadius: 12 }}>
+1000: style={{ borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}
+1016: <div className="d-flex align-items-center flex-shrink-0 filter-search-container" style={{ width: "260px" }}>
+1018: <i className="ti ti-search" style={{ fontSize: "1.1rem" }} />
+1038: <ul className="dropdown-menu shadow-sm border-0" style={{ maxHeight: '300px', overflowY: 'auto', minWidth: '220px' }}>
+1063: <ul className="dropdown-menu shadow-sm border-0" style={{ maxHeight: '300px', overflowY: 'auto', minWidth: '240px' }}>
+1071: <span className="text-truncate flex-grow-1" style={{ maxWidth: "160px" }} title={name}>{name}</span>
+1086: <ul className="dropdown-menu shadow-sm border-0" style={{ maxHeight: '300px', overflowY: 'auto', minWidth: '240px' }}>
+1094: <span className="text-truncate flex-grow-1" style={{ maxWidth: "160px" }} title={name}>{name}</span>
+1109: <ul className="dropdown-menu shadow-sm border-0" style={{ maxHeight: '300px', overflowY: 'auto', minWidth: '240px' }}>
+1117: <span className="text-truncate flex-grow-1" style={{ maxWidth: "160px" }} title={name}>{name}</span>
+1128: <i className="ti ti-layout-columns" /> Columns <i className="ti ti-chevron-down text-muted" style={{ fontSize: "0.8rem" }} />
+1130: <ul className="dropdown-menu dropdown-menu-end shadow-sm border-0 p-2" style={{ minWidth: 180 }}>
+1136: <i className="ti ti-refresh" style={{ fontSize: "1.1rem" }}></i> Reset Defaults
+1166: style={{ borderRadius: 8, height: 38, color: "#475569", fontWeight: "500" }}
+1188: <th style={{ width: 40 }} className="ps-3 text-center">
+1223: <span className={getRoleBadgeClass(row.role, row.active)} style={{ letterSpacing: "0.5px" }}>
+1264: style={{ width: 32, height: 32, borderRadius: 6 }}
+1278: style={{ width: 32, height: 32, borderRadius: 6, fontWeight: "500", backgroundColor: page === i ? "#3b82f6" : undefined }}
+1293: style={{ width: 32, height: 32, borderRadius: 6 }}
+1319: <th style={{ width: 40 }} className="ps-3 text-center">
+1358: style={{ maxWidth: "180px", borderRadius: "6px" }}
+1398: style={{ width: 32, height: 32, borderRadius: 6 }}
+1412: style={{ width: 32, height: 32, borderRadius: 6, fontWeight: "500", backgroundColor: pendingPage === i ? "#3b82f6" : undefined }}
+1427: style={{ width: 32, height: 32, borderRadius: 6 }}
+1457: <div className="table-responsive card border shadow-none mb-3" style={{ borderRadius: "10px" }}>
+1461: <th className="ps-4" style={{ width: "50px" }}></th>
+1494: style={{ borderRadius: "8px" }}
+1510: <div className="table-responsive card border shadow-none" style={{ borderRadius: "10px" }}>
+1542: <div className="floating-bulk-bar" style={{
+1558: <button className="btn btn-sm btn-outline-light" style={{ borderRadius: "20px", width: "60px" }} onClick={() => setSelectedIds(new Set())}>Clear</button>
+1560: <button className="btn btn-sm" style={{ backgroundColor: "#10b981", color: "#fff", fontWeight: "500", borderRadius: "20px", padding: "0.25rem 0.75rem" }} onClick={exportExcel}>
+1564: <button className="btn btn-sm" style={{ backgroundColor: "#3b82f6", color: "#fff", fontWeight: "500", borderRadius: "20px", padding: "0.25rem 0.75rem" }} onClick={exportCsv}>

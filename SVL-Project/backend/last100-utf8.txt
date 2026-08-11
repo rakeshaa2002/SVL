@@ -1,0 +1,100 @@
+﻿        a1_0.total_work_minutes,
+        a1_0.updated_at,
+        a1_0.user_id,
+        a1_0.work_status 
+    from
+        attendance a1_0 
+    where
+        a1_0.is_missed_checkout 
+        and a1_0.status not in (?, ?) 
+        and not(a1_0.deleted) 
+        and a1_0.attendance_date=?
+Hibernate: 
+    select
+        a1_0.id,
+        a1_0.attendance_date,
+        a1_0.break1_time_minutes,
+        a1_0.break2_time_minutes,
+        a1_0.break_time_minutes,
+        a1_0.check_in_accuracy,
+        a1_0.check_in_lat,
+        a1_0.check_in_lng,
+        a1_0.check_in_time,
+        a1_0.check_out_accuracy,
+        a1_0.check_out_lat,
+        a1_0.check_out_lng,
+        a1_0.check_out_time,
+        a1_0.created_at,
+        a1_0.deleted,
+        a1_0.excess_break1_minutes,
+        a1_0.excess_break2_minutes,
+        a1_0.excess_break_minutes,
+        a1_0.excess_lunch_minutes,
+        a1_0.is_late,
+        a1_0.is_missed_checkout,
+        a1_0.late_checkin_allowed,
+        a1_0.late_minutes,
+        a1_0.location_id,
+        a1_0.lunch_time_minutes,
+        a1_0.missed_checkout_flagged_at,
+        a1_0.net_work_minutes,
+        a1_0.notes,
+        a1_0.overtime_minutes,
+        a1_0.shift_id,
+        a1_0.status,
+        a1_0.total_work_minutes,
+        a1_0.updated_at,
+        a1_0.user_id,
+        a1_0.work_status 
+    from
+        attendance a1_0 
+    where
+        a1_0.is_missed_checkout 
+        and a1_0.status not in (?, ?) 
+        and not(a1_0.deleted) 
+        and a1_0.attendance_date=?
+2026-07-31T17:16:44.875+05:30 ERROR 12620 --- [backend] [  restartedMain] o.s.boot.SpringApplication               : Application run failed
+
+java.lang.IllegalStateException: Missing required bootstrap property: bootstrap.superadmin.username
+	at com.nexorcrm.backend.config.BootstrapConfig.validateRequired(BootstrapConfig.java:72) ~[classes/:na]
+	at com.nexorcrm.backend.config.BootstrapConfig.onApplicationEvent(BootstrapConfig.java:52) ~[classes/:na]
+	at com.nexorcrm.backend.config.BootstrapConfig.onApplicationEvent(BootstrapConfig.java:16) ~[classes/:na]
+	at org.springframework.context.event.SimpleApplicationEventMulticaster.doInvokeListener(SimpleApplicationEventMulticaster.java:185) ~[spring-context-6.2.16.jar:6.2.16]
+	at org.springframework.context.event.SimpleApplicationEventMulticaster.invokeListener(SimpleApplicationEventMulticaster.java:178) ~[spring-context-6.2.16.jar:6.2.16]
+	at org.springframework.context.event.SimpleApplicationEventMulticaster.multicastEvent(SimpleApplicationEventMulticaster.java:156) ~[spring-context-6.2.16.jar:6.2.16]
+	at org.springframework.context.support.AbstractApplicationContext.publishEvent(AbstractApplicationContext.java:455) ~[spring-context-6.2.16.jar:6.2.16]
+	at org.springframework.context.support.AbstractApplicationContext.publishEvent(AbstractApplicationContext.java:388) ~[spring-context-6.2.16.jar:6.2.16]
+	at org.springframework.boot.context.event.EventPublishingRunListener.ready(EventPublishingRunListener.java:109) ~[spring-boot-3.5.11.jar:3.5.11]
+	at org.springframework.boot.SpringApplicationRunListeners.lambda$ready$6(SpringApplicationRunListeners.java:80) ~[spring-boot-3.5.11.jar:3.5.11]
+	at java.base/java.lang.Iterable.forEach(Iterable.java:75) ~[na:na]
+	at org.springframework.boot.SpringApplicationRunListeners.doWithListeners(SpringApplicationRunListeners.java:118) ~[spring-boot-3.5.11.jar:3.5.11]
+	at org.springframework.boot.SpringApplicationRunListeners.doWithListeners(SpringApplicationRunListeners.java:112) ~[spring-boot-3.5.11.jar:3.5.11]
+	at org.springframework.boot.SpringApplicationRunListeners.ready(SpringApplicationRunListeners.java:80) ~[spring-boot-3.5.11.jar:3.5.11]
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:332) ~[spring-boot-3.5.11.jar:3.5.11]
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:1361) ~[spring-boot-3.5.11.jar:3.5.11]
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:1350) ~[spring-boot-3.5.11.jar:3.5.11]
+	at com.nexorcrm.backend.BackendApplication.main(BackendApplication.java:14) ~[classes/:na]
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method) ~[na:na]
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77) ~[na:na]
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43) ~[na:na]
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569) ~[na:na]
+	at org.springframework.boot.devtools.restart.RestartLauncher.run(RestartLauncher.java:50) ~[spring-boot-devtools-3.5.11.jar:3.5.11]
+
+2026-07-31T17:16:44.884+05:30  INFO 12620 --- [backend] [  restartedMain] o.s.b.w.e.tomcat.GracefulShutdown        : Commencing graceful shutdown. Waiting for active requests to complete
+2026-07-31T17:16:45.107+05:30  INFO 12620 --- [backend] [tomcat-shutdown] o.s.b.w.e.tomcat.GracefulShutdown        : Graceful shutdown complete
+2026-07-31T17:16:45.136+05:30  INFO 12620 --- [backend] [  restartedMain] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-07-31T17:16:45.141+05:30  INFO 12620 --- [backend] [  restartedMain] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-07-31T17:16:45.147+05:30  INFO 12620 --- [backend] [  restartedMain] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  23.865 s
+[INFO] Finished at: 2026-07-31T17:16:45+05:30
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.springframework.boot:spring-boot-maven-plugin:3.5.11:run (default-cli) on project svlbackend: Process terminated with exit code: 1 -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException
