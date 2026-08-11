@@ -272,7 +272,7 @@ export default function QuotationTemplatePage() {
                     className={`qt-status-badge ${String(tpl.templateVariant || "standard").toLowerCase() === "premium" ? "inactive" : "active"}`}
                     style={{ textTransform: "capitalize" }}
                   >
-                    {String(tpl.templateVariant || "standard").toLowerCase() === "premium" ? "Premium" : "Standard"}
+                    {String(tpl.templateVariant || "standard").toLowerCase() === "svl_format" ? "SVL Format 1" : String(tpl.templateVariant || "standard").toLowerCase() === "svl_format_2" ? "SVL Format 2" : String(tpl.templateVariant || "standard").toLowerCase() === "premium" ? "Premium" : "Standard"}
                   </span>
                   <span className={`qt-status-badge ${tpl.active ? "active" : "inactive"}`}>
                     {tpl.active ? "Active" : "Inactive"}
@@ -311,16 +311,14 @@ export default function QuotationTemplatePage() {
                     <i className="ti ti-edit" />
                     Edit
                   </button>
-                  {!tpl.active && (
-                    <button
-                      type="button"
-                      className="qt-btn qt-btn-danger"
-                      onClick={(e) => handleDelete(tpl.id, e)}
-                    >
-                      <i className="ti ti-trash" />
-                      Delete
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="qt-btn qt-btn-danger"
+                    onClick={(e) => handleDelete(tpl.id, e)}
+                  >
+                    <i className="ti ti-trash" />
+                    Delete
+                  </button>
                 </div>
               </div>
             </div>
@@ -405,6 +403,8 @@ export default function QuotationTemplatePage() {
             >
               <option value="standard">Standard</option>
               <option value="premium">Premium</option>
+              <option value="svl_format">SVL Format 1</option>
+              <option value="svl_format_2">SVL Format 2</option>
             </select>
           </div>
         </div>
@@ -468,6 +468,20 @@ export default function QuotationTemplatePage() {
             <div className="qp-field-label">State Name</div>
             <input className="qp-field-input" value={form.stateName || ""} onChange={(e) => handleChange("stateName", e.target.value)} />
           </div>
+        </div>
+      </div>
+
+      <div className="qp-card">
+        <div className="qp-card-label">Company Logo</div>
+        <div className="qt-upload-sections qt-upload-sections-single">
+          <ImageUploadBlock
+            label="Company Logo"
+            helperLabel="Used by the SVL Format 1 / Standard / Premium templates (72 x 42 mm area at the top-right). SVL Format 2 always renders its code-drawn branded header (globe + honeycomb) instead."
+            maxPreviewHeight={110}
+            value={form.logoBase64}
+            onChange={(e) => handleImageChange("logoBase64", e)}
+            onClear={() => handleChange("logoBase64", null)}
+          />
         </div>
       </div>
 

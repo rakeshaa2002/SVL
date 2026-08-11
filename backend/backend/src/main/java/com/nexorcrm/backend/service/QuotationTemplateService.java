@@ -174,6 +174,8 @@ public class QuotationTemplateService {
     }
 
     private String normalizeTemplateVariant(String value) {
+        if ("svl_format".equalsIgnoreCase(value)) return "svl_format";
+        if ("svl_format_2".equalsIgnoreCase(value)) return "svl_format_2";
         return "premium".equalsIgnoreCase(value) ? "premium" : "standard";
     }
 }

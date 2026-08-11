@@ -919,6 +919,20 @@ function formatPdfDate(value) {
   }
 }
 
+function formatSvlFormat2Date(value) {
+  if (!value) return "-";
+  try {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "-";
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yyyy = d.getFullYear();
+    return `${dd}-${mm}-${yyyy}`;
+  } catch {
+    return "-";
+  }
+}
+
 function money(value) {
   return Number(value || 0).toFixed(2);
 }
@@ -1064,6 +1078,23 @@ export async function buildQuotationPdf({
   const premiumMuted = [75, 85, 99];
   const premiumText = [15, 23, 42];
   const isPremiumTemplate = String(resolvedTemplate.templateVariant || "").toLowerCase() === "premium";
+
+  const variantStr = String(resolvedTemplate.templateVariant || "").toLowerCase();
+  if (variantStr === "svl_format_2" || variantStr === "svl_format") {
+    const params = {
+      quotation: arguments[0],
+      lead: rawSelectedLead || {},
+      customer: { name: resolvedCustomerName, mobile: clientMobile, gstin: clientGstin },
+      bankDetails: {
+        accountNumber: resolvedTemplate.accountNumber,
+        accountType: resolvedTemplate.accountType,
+        ifscCode: resolvedTemplate.ifscCode,
+        branchName: resolvedTemplate.branch,
+        bankName: resolvedTemplate.bankName
+      }
+    };
+    return buildSvlQuotationPdf(params, resolvedTemplate, resolvedCustomerName, resolvedDate, resolvedLineItems);
+  }
 
   const drawCard = (x, y, w, h, fillColor = [255, 255, 255], strokeColor = premiumBorder) => {
     doc.setFillColor(...fillColor);
@@ -2542,4 +2573,725 @@ export async function getQuotationPdfBlob(quotation, template = {}) {
     blob: doc.output("blob"),
     fileName,
   };
+}
+
+
+
+export async function buildSvlQuotationPdf(params, resolvedTemplate, resolvedCustomerName, resolvedDate, resolvedLineItems) {
+  const { quotation, lead, customer, bankDetails } = params;
+  const isFormat2 = String(resolvedTemplate.templateVariant || "").toLowerCase() === "svl_format_2";
+
+  const createdByName = quotation.createdByName || lead?.createdByName || "LAKSHMI";
+  const quotationNumber = quotation.quotationNumber || "";
+
+  const rawSelectedLead = lead || {};
+  const clientMobile = rawSelectedLead.mobile || rawSelectedLead.phone || customer?.mobile || "";
+
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const left = 14;
+  const right = pageWidth - 14;
+  const contentWidth = right - left;
+
+  const isSingleMode = resolvedTemplate.letterheadMode === "single";
+
+  let bottomHeight = 0;
+  if (!isSingleMode && resolvedTemplate.bottomImageBase64) {
+    const imgData = resolvedTemplate.bottomImageBase64;
+    const comma = imgData.indexOf(",");
+    if (comma !== -1) {
+      const b64 = imgData.slice(comma + 1).trim();
+      try {
+        const props = doc.getImageProperties(b64);
+        if (props && props.width && props.height) {
+          bottomHeight = pageWidth / (props.width / props.height);
+        }
+      } catch (_e) { /* ignore */ }
+    }
+    if (bottomHeight <= 0) bottomHeight = isFormat2 ? 32 : 25;
+  }
+
+  const svlNavy = [20, 57, 132];
+  const svlOrange = [245, 122, 30];
+  const headerBgColor = isFormat2 ? [187, 219, 212] : [187, 219, 212];
+  const finalTotalBg = [208, 233, 196];
+  const footerMaroon = isFormat2 ? [88, 28, 74] : [131, 24, 56];
+
+  const drawSvlWatermark = () => {
+    if (!resolvedTemplate.watermarkBase64) return;
+    const imgData = resolvedTemplate.watermarkBase64;
+    const comma = imgData.indexOf(",");
+    if (comma === -1) return;
+    const b64 = imgData.slice(comma + 1).trim();
+    if (!b64 || b64.length < 100) return;
+    try {
+      const prefix = imgData.slice(0, comma).toLowerCase();
+      let fmt = "PNG";
+      if (prefix.includes("jpeg") || prefix.includes("jpg")) fmt = "JPEG";
+      const props = doc.getImageProperties(b64);
+      if (!props?.width || !props?.height) return;
+      const imgRatio = props.width / props.height;
+      const pageRatio = pageWidth / pageHeight;
+      let w;
+      let h;
+      if (imgRatio > pageRatio) {
+        h = pageHeight * 0.55;
+        w = h * imgRatio;
+      } else {
+        w = pageWidth * 0.72;
+        h = w / imgRatio;
+      }
+      safeAddImage(doc, imgData, (pageWidth - w) / 2, (pageHeight - h) / 2, w, h);
+    } catch (_e) { /* ignore */ }
+  };
+
+  const drawSvlFormat1Header = () => {
+    const stripeH = 2.2;
+    const colors = [[0, 153, 153], [255, 204, 0], [255, 140, 0], [180, 0, 0]];
+    const segW = pageWidth / colors.length;
+    colors.forEach((color, idx) => {
+      doc.setFillColor(...color);
+      doc.rect(idx * segW, 0, segW, stripeH, "F");
+    });
+
+    const bandH = 28;
+    doc.setFillColor(255, 255, 255);
+    doc.rect(0, stripeH, pageWidth, bandH, "F");
+
+    if (resolvedTemplate.logoBase64) {
+      safeAddImage(doc, resolvedTemplate.logoBase64, right - 72, stripeH + 2, 68, 24);
+    } else {
+      doc.setFont("helvetica", "bold").setFontSize(16).setTextColor(...svlNavy);
+      doc.text("SVL Packaging Printers", right, stripeH + 14, { align: "right" });
+    }
+
+    doc.setDrawColor(214, 221, 231);
+    doc.setLineWidth(0.4);
+    doc.line(0, stripeH + bandH, pageWidth, stripeH + bandH);
+    return stripeH + bandH;
+  };
+
+  const drawSvlFormat2Header = () => {
+    // If a header image is uploaded, calculate the correct proportional height
+    // so it renders at full size (not squeezed into a fixed 30mm band).
+    let bandH = 30;
+    const topImg = resolvedTemplate.topImageBase64;
+    if (topImg && typeof topImg === "string" && topImg.length > 200) {
+      try {
+        const comma = topImg.indexOf(",");
+        const b64 = topImg.slice(comma + 1).trim();
+        const props = doc.getImageProperties(b64);
+        if (props && props.width > 0 && props.height > 0) {
+          // Calculate proportional height at full page width
+          bandH = Math.round((pageWidth * props.height) / props.width);
+          // Clamp: min 25mm, max 80mm (to avoid overflowing page)
+          bandH = Math.max(25, Math.min(80, bandH));
+        }
+      } catch (_e) {
+        bandH = 30;
+      }
+    }
+    const teal = [13, 108, 108];
+    const gold = [212, 175, 55];
+    const brown = [140, 92, 46];
+    const darkRedBase = [150, 40, 34];
+    const charcoal = [42, 46, 52];
+    const rainbow = [
+      [46, 104, 209],
+      [56, 168, 88],
+      [244, 196, 40],
+      [232, 78, 66],
+      [146, 71, 198],
+    ];
+
+    // Light band background
+    doc.setFillColor(252, 253, 255);
+    doc.rect(0, 0, pageWidth, bandH, "F");
+
+    // Solid teal vertical strip on the far left edge
+    doc.setFillColor(...teal);
+    doc.rect(0, 0, 3.5, bandH, "F");
+
+    // Faint light-gray world map silhouette behind the branding area
+    doc.setFillColor(203, 210, 221);
+    const mapBlobs = [
+      [24, 8, 7, 6],
+      [27, 20, 5, 5.5],
+      [40, 8, 4, 4.5],
+      [42, 17, 4.5, 6],
+      [53, 11, 7, 6],
+      [35, 13, 3.5, 3.5],
+      [59, 20, 4, 3.5],
+      [66, 8, 3.5, 3],
+    ];
+    mapBlobs.forEach(([bx, by, brx, bry]) => doc.ellipse(bx, by, brx, bry, "F"));
+
+    // Globe with meridian/parallel grid, dark red base and cardboard boxes
+    const lx = left + 10;
+    const ly = bandH / 2;
+    const r = 8.5;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...svlNavy);
+    doc.setLineWidth(0.4);
+    doc.circle(lx, ly, r, "FD");
+
+    // Dark red base at the lower portion of the globe
+    doc.setFillColor(...darkRedBase);
+    doc.circle(lx, ly + r * 0.58, 3, "F");
+
+    // Meridians & parallels (dark blue grid)
+    doc.setDrawColor(...svlNavy);
+    doc.setLineWidth(0.18);
+    doc.ellipse(lx, ly, r, r * 0.28, "S");
+    doc.ellipse(lx, ly, r * 0.28, r, "S");
+    doc.ellipse(lx, ly, r * 0.55, r, "S");
+    doc.line(lx - r, ly, lx + r, ly);
+
+    // Cardboard square panels (brown boxes with a slight outline)
+    doc.setFillColor(...brown);
+    doc.setDrawColor(96, 58, 28);
+    doc.setLineWidth(0.15);
+    doc.rect(lx - 3.4, ly - 3.6, 3.1, 3.1, "FD");
+    doc.rect(lx + 0.4, ly - 3.6, 3.1, 3.1, "FD");
+    doc.rect(lx - 3.4, ly + 0.5, 3.1, 3.1, "FD");
+    doc.rect(lx + 0.4, ly + 0.5, 3.1, 3.1, "FD");
+
+    // Curved dark blue arrow circling the globe from left to right (over the top)
+    doc.setDrawColor(...svlNavy);
+    doc.setLineWidth(1.3);
+    const arcR = r + 1.7;
+    const aStart = Math.PI + 0.4;
+    const aEnd = 2 * Math.PI - 0.4;
+    const arcSteps = 30;
+    for (let s = 0; s < arcSteps; s++) {
+      const a1 = aStart + (aEnd - aStart) * (s / arcSteps);
+      const a2 = aStart + (aEnd - aStart) * ((s + 1) / arcSteps);
+      doc.line(lx + arcR * Math.cos(a1), ly + arcR * Math.sin(a1), lx + arcR * Math.cos(a2), ly + arcR * Math.sin(a2));
+    }
+    // Arrowhead at the arc tip (end of the circling arrow)
+    const tipX = lx + arcR * Math.cos(aEnd);
+    const tipY = ly + arcR * Math.sin(aEnd);
+    const tx = Math.sin(aEnd);
+    const ty = -Math.cos(aEnd);
+    doc.setFillColor(...svlNavy);
+    doc.triangle(
+      tipX, tipY,
+      tipX + 1.8 * (tx * Math.cos(0.5) - ty * Math.sin(0.5)),
+      tipY + 1.8 * (tx * Math.sin(0.5) + ty * Math.cos(0.5)),
+      tipX + 1.8 * (tx * Math.cos(-0.5) - ty * Math.sin(-0.5)),
+      tipY + 1.8 * (tx * Math.sin(-0.5) + ty * Math.cos(-0.5)),
+      "F"
+    );
+
+    // SVL with 3D shadow effect (two-tone offset)
+    const svlX = lx + r + 7;
+    const svlY = ly + 1.5;
+    doc.setFont("helvetica", "bold").setFontSize(24);
+    doc.setTextColor(18, 44, 96);
+    doc.text("SVL", svlX + 0.5, svlY + 0.5);
+    doc.setTextColor(36, 74, 150);
+    doc.text("SVL", svlX, svlY);
+
+    // Packaging (medium) / Printers (larger & bolder), stacked to the right
+    const svlRight = svlX + doc.getTextWidth("SVL") + 4;
+    doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(...charcoal);
+    doc.text("Packaging", svlRight, ly - 2.5);
+    doc.setFont("helvetica", "bold").setFontSize(10.5).setTextColor(...charcoal);
+    doc.text("Printers", svlRight, ly + 3.2);
+
+    // Right side: if a header image is uploaded, use it as the full-width header background.
+    // This is the simplest and most reliable approach — no clipping needed.
+    let honeycombDrawn = false;
+    if (topImg && typeof topImg === "string" && topImg.length > 200) {
+      try {
+        const comma = topImg.indexOf(",");
+        const b64 = topImg.slice(comma + 1).trim();
+        const prefix = topImg.slice(0, comma).toLowerCase();
+        let fmt = "PNG";
+        if (prefix.includes("jpeg") || prefix.includes("jpg")) fmt = "JPEG";
+        else if (b64.startsWith("/9j/")) fmt = "JPEG";
+        // Draw the uploaded image as the full-width header (0,0 → pageWidth, bandH)
+        doc.addImage(b64, fmt, 0, 0, pageWidth, bandH);
+        honeycombDrawn = true;
+      } catch (_e) {
+        honeycombDrawn = false;
+      }
+    }
+    if (!honeycombDrawn) {
+      // Fallback: plain golden honeycomb outline grid
+      doc.setDrawColor(...gold);
+      doc.setLineWidth(0.2);
+      const hexR = 4;
+      const hexX0 = honeycombX0;
+      const hexY0 = 3.5;
+      const hexRowH = Math.sqrt(3) * hexR;
+      for (let row = 0; row < 3; row++) {
+        const cy = hexY0 + row * hexRowH;
+        const offsetX = row % 2 === 1 ? 0.75 * hexR : 0;
+        for (let col = 0; col < 16; col++) {
+          const cx = hexX0 + offsetX + col * 1.5 * hexR;
+          if (cx - hexR > pageWidth) break;
+          const pts = [];
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI / 3) * k;
+            pts.push([cx + hexR * Math.cos(a), cy + hexR * Math.sin(a)]);
+          }
+          for (let k = 0; k < 6; k++) {
+            doc.line(pts[k][0], pts[k][1], pts[(k + 1) % 6][0], pts[(k + 1) % 6][1]);
+          }
+        }
+      }
+    }
+
+    // Rainbow gradient separator bar at the bottom of the band
+    const barY = bandH - 2.6;
+    const barH = 2.6;
+    const segW = pageWidth / rainbow.length;
+    rainbow.forEach((c, i) => {
+      doc.setFillColor(...c);
+      doc.rect(i * segW, barY, Math.min(segW + 0.4, pageWidth - i * segW), barH, "F");
+    });
+
+    return bandH;
+  };
+
+  const drawPageLetterhead = (pageNumber) => {
+    doc.setPage(pageNumber);
+    drawSvlWatermark();
+    if (isSingleMode && resolvedTemplate.singleBgImageBase64) {
+      safeAddImageFill(doc, resolvedTemplate.singleBgImageBase64, 0, 0, pageWidth, pageHeight);
+    } else {
+      // SVL Format 1 & 2 always use their code-drawn branded headers, so the uploaded
+      // header image (top_image_base64) is intentionally not drawn on any page.
+      if (resolvedTemplate.bottomImageBase64 && bottomHeight > 0) {
+        safeAddImageFill(
+          doc,
+          resolvedTemplate.bottomImageBase64,
+          0,
+          pageHeight - bottomHeight,
+          pageWidth,
+          bottomHeight,
+        );
+      }
+    }
+  };
+
+  drawPageLetterhead(1);
+
+  let y = 20;
+  if (isSingleMode && resolvedTemplate.singleBgImageBase64) {
+    y = 45;
+  } else if (isFormat2) {
+    // SVL Format 2 always uses the code-drawn branded header (overrides any uploaded header image)
+    const headerBottom = drawSvlFormat2Header();
+    y = headerBottom + 4;
+  } else {
+    // SVL Format 1 always uses its code-drawn stripe + logo header (overrides any uploaded header image)
+    const headerBottom = drawSvlFormat1Header();
+    y = headerBottom + 4;
+  }
+
+  const titleText = "PROFORMA INVOICE / ESTIMATE / QUOTATION";
+  doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(0);
+  doc.setLineWidth(0.3);
+  if (isFormat2) {
+    const titleWidth = doc.getTextWidth(titleText);
+    const titleX = (pageWidth - titleWidth) / 2;
+    doc.text(titleText, pageWidth / 2, y, { align: "center" });
+    doc.line(titleX, y + 1, titleX + titleWidth, y + 1);
+  } else {
+    const titleWidth = doc.getTextWidth(titleText);
+    doc.text(titleText, left, y);
+    doc.line(left, y + 1, left + titleWidth, y + 1);
+  }
+  y += 6;
+
+  const leadAddressParts = [
+    rawSelectedLead.streetAddress || rawSelectedLead.address || "",
+    rawSelectedLead.city || "",
+    rawSelectedLead.state || "",
+    rawSelectedLead.pincode || rawSelectedLead.pinCode || "",
+  ].filter(Boolean);
+  const leadAddress = leadAddressParts.join(", ").replace(/\s+/g, " ").trim();
+  const companyName = rawSelectedLead.company || rawSelectedLead.companyName || quotation.clientCompany || "";
+
+  const customerLines = [
+    { text: "Customer Billing Details", font: "bold" },
+    { text: resolvedCustomerName || "-", font: "bold" },
+    ...(companyName ? [{ text: companyName, font: "bold" }] : []),
+    ...(leadAddress ? [{ text: leadAddress, font: "normal" }] : []),
+    { text: `Mobile No: ${clientMobile || "-"}`, font: "normal" },
+  ];
+
+  const displayDate = isFormat2 ? formatSvlFormat2Date(resolvedDate) : formatPdfDate(resolvedDate);
+  const metadataLines = [
+    { label: "Staff Name", value: String(createdByName || "-").toUpperCase() },
+    { label: "Date", value: displayDate },
+    { label: "Quotation No", value: quotationNumber || "-" },
+  ];
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left, right },
+    tableWidth: contentWidth,
+    theme: "plain",
+    body: [["", ""]],
+    styles: { cellPadding: 0, overflow: "linebreak", fontSize: 9, minCellHeight: isFormat2 ? 28 : 25 },
+    columnStyles: {
+      0: { cellWidth: contentWidth * 0.58 },
+      1: { cellWidth: contentWidth * 0.42 },
+    },
+    willDrawPage: (data) => {
+      if (data.pageNumber > 1) drawPageLetterhead(data.pageNumber);
+      drawSvlWatermark();
+    },
+    didDrawCell(data) {
+      if (data.row.index === 0 && data.column.index === 0) {
+        let ty = data.cell.y + 4;
+        customerLines.forEach((line) => {
+          doc.setFont("helvetica", line.font);
+          if (line.text.length > 0) {
+            const split = doc.splitTextToSize(line.text, data.cell.width - 2);
+            doc.text(split, data.cell.x + 2, ty);
+            ty += split.length * 4.5;
+          }
+        });
+      }
+      if (data.row.index === 0 && data.column.index === 1) {
+        let ty = data.cell.y + 4;
+        const metaLeft = data.cell.x + 6;
+        const colonX = metaLeft + 24;
+        doc.setFont("helvetica", "bold");
+        metadataLines.forEach((line) => {
+          doc.text(line.label, metaLeft, ty);
+          doc.text(`:  ${line.value}`, colonX, ty);
+          ty += 4.5;
+        });
+      }
+    },
+    didDrawPage(data) {
+      y = data.cursor.y + 5;
+    },
+  });
+
+  const discountAmt = Number(quotation.discountAmount || 0);
+  const totals = resolvedLineItems.reduce(
+    (acc, item) => {
+      const qty = Number(item.quantity) || 1;
+      const rate = Number(item.unitPrice) || 0;
+      const baseAmt = qty * rate;
+      const gstPct = Number(item.gstPercent) || 0;
+      const gstAmt = (baseAmt * gstPct) / 100;
+      acc.subtotal += baseAmt;
+      acc.totalGst += gstAmt;
+      acc.totalAmount += baseAmt + gstAmt;
+      return acc;
+    },
+    { subtotal: 0, totalGst: 0, totalAmount: 0, discount: discountAmt },
+  );
+  totals.totalAmount -= totals.discount;
+
+  const wSno = 8;
+  const wDesc = 49;
+  const wGsm = 9;
+  const wPly = 8;
+  const wRate = 20;
+  const wQty = 14;
+  const wTot1 = 20;
+  const wGstP = 10;
+  const wGstA = 18;
+  const wTot2 = 26;
+
+  const tableBody = resolvedLineItems.map((item, index) => {
+    const qty = Number(item.quantity) || 1;
+    const rate = Number(item.unitPrice) || 0;
+    const baseAmt = qty * rate;
+    const gstPct = Number(item.gstPercent) || 0;
+    const gstAmt = (baseAmt * gstPct) / 100;
+    const totalAmt = baseAmt + gstAmt;
+
+    return [
+      index + 1,
+      item.name || "",
+      item.hsnCode || item.gsm || "150",
+      item.ply || "3",
+      rate.toFixed(2),
+      qty.toFixed(2),
+      baseAmt.toFixed(2),
+      `${gstPct}%`,
+      gstAmt.toFixed(2),
+      `Rs. ${totalAmt.toFixed(2)}`,
+    ];
+  });
+
+  tableBody.push([
+    {
+      content: "Thank you for doing business with us.",
+      colSpan: 6,
+      styles: { halign: "left", fontStyle: "bold", fillColor: headerBgColor },
+    },
+    {
+      content: "Total Amount including GST",
+      colSpan: 3,
+      styles: { halign: "right", fontStyle: "bold", fillColor: headerBgColor },
+    },
+    {
+      content: `Rs. ${totals.totalAmount.toFixed(2)}`,
+      styles: { halign: "right", fontStyle: "bold", fillColor: headerBgColor },
+    },
+  ]);
+
+  tableBody.push([
+    {
+      content: "",
+      colSpan: 6,
+      styles: { halign: "left", lineWidth: 0.2, lineColor: [0, 0, 0], fillColor: 255 },
+    },
+    {
+      content: "Discount Value",
+      colSpan: 3,
+      styles: { halign: "right", fontStyle: "bold", fillColor: headerBgColor },
+    },
+    {
+      content: totals.discount.toFixed(2),
+      styles: { halign: "right", fontStyle: "bold", fillColor: headerBgColor },
+    },
+  ]);
+
+  tableBody.push([
+    {
+      content: "",
+      colSpan: 6,
+      styles: { halign: "left", lineWidth: 0.2, lineColor: [0, 0, 0], fillColor: 255 },
+    },
+    {
+      content: "Total Amount Including GST",
+      colSpan: 3,
+      styles: { halign: "right", fontStyle: "bold", fillColor: finalTotalBg },
+    },
+    {
+      content: `Rs. ${totals.totalAmount.toFixed(2)}`,
+      styles: { halign: "right", fontStyle: "bold", fillColor: finalTotalBg },
+    },
+  ]);
+
+  const colStyles = {
+    0: { cellWidth: wSno, halign: "center" },
+    1: { cellWidth: wDesc },
+    2: { cellWidth: wGsm, halign: "center" },
+    3: { cellWidth: wPly, halign: "center" },
+    4: { cellWidth: wRate, halign: "right" },
+    5: { cellWidth: wQty, halign: "center" },
+    6: { cellWidth: wTot1, halign: "right" },
+    7: { cellWidth: wGstP, halign: "center" },
+    8: { cellWidth: wGstA, halign: "right" },
+    9: { cellWidth: wTot2, halign: "right", fontStyle: "bold" },
+  };
+
+  const dynamicBottomMargin = isSingleMode ? 25 : (bottomHeight > 0 ? bottomHeight + 8 : (isFormat2 ? 38 : 15));
+
+  autoTable(doc, {
+    startY: y,
+    head: [["S.\nNo", "Description", "Gsm", "Ply", isFormat2 ? "Rate\n(Rs)" : "Rate (Rs)", "Qty", "Total\nAmount", "GST\n%", "GST\nAmount", "Total\nAmount"]],
+    body: tableBody,
+    theme: "grid",
+    headStyles: {
+      fillColor: headerBgColor,
+      textColor: 0,
+      fontStyle: "bold",
+      halign: "center",
+      valign: "middle",
+      fontSize: 8,
+    },
+    styles: { fontSize: 8, textColor: 0, cellPadding: 1.5, lineColor: [0, 0, 0], lineWidth: 0.2 },
+    columnStyles: colStyles,
+    margin: { left, right, bottom: dynamicBottomMargin },
+    willDrawPage: (data) => {
+      if (data.pageNumber > 1) drawPageLetterhead(data.pageNumber);
+      drawSvlWatermark();
+    },
+    didDrawPage(data) {
+      y = data.cursor.y;
+    },
+  });
+
+  y += 5;
+
+  doc.setFont("helvetica", "bold").setFontSize(9);
+  doc.text("TERMS AND CONDITIONS", left, y);
+  y += 4;
+  doc.setFont("helvetica", "normal").setFontSize(8);
+
+  const terms = [
+    "1. 70 % Advance & Balance against Performa invoice before Dispatch of Material.",
+    "2. Delivery Time: 3 to 10 Days from the date of your advance payment and design confirmation.",
+    "3. Packaging & Forwarding (Transport & Courier) Charges will be extra at actual.",
+    "4. Declaration we declare that this invoice shows the actual price of the goods described and that",
+    "   particulars are true and correct.",
+    "5. Goods once be sold will not be take return back.",
+  ];
+
+  terms.forEach((t) => {
+    doc.text(t, left, y);
+    y += 3.5;
+  });
+
+  y += 3;
+
+  const boxH = isFormat2 ? 40 : 38;
+  const col1W = isFormat2 ? contentWidth * 0.46 : 60;
+  const col2W = isFormat2 ? contentWidth * 0.22 : 40;
+  const col3W = contentWidth - col1W - col2W;
+
+  doc.setLineWidth(0.3);
+  doc.setDrawColor(0);
+  doc.rect(left, y, col1W, boxH);
+  doc.setFont("helvetica", "bold").setFontSize(8.5);
+  let cy = y + 4.5;
+  doc.text("SVL PACKAGING AND PRINTERS", left + 2, cy);
+  cy += 4;
+  doc.setFontSize(7.5);
+  doc.setTextColor(0);
+  doc.text(`A/c Name: ${bankDetails?.accountName || resolvedTemplate.companyName || "SVL Packaging and Printers"}`, left + 2, cy);
+  cy += 3.8;
+  doc.text(`A/c Number: ${bankDetails?.accountNumber || resolvedTemplate.accountNumber || "1872010000000401"}`, left + 2, cy);
+  cy += 3.8;
+  doc.text(`Account Type: ${bankDetails?.accountType || "Current Account"}`, left + 2, cy);
+  cy += 3.8;
+  doc.text(`IFSC Code: ${bankDetails?.ifscCode || resolvedTemplate.ifscCode || "KVBL0001872"}`, left + 2, cy);
+  cy += 3.8;
+  doc.text(`Branch : ${bankDetails?.branchName || resolvedTemplate.branch || "PN Palayam Branch, Coimbatore"}`, left + 2, cy);
+  cy += 3.8;
+  doc.setTextColor(0, 102, 204);
+  doc.text(`GPay :+91 ${resolvedTemplate.phone1?.replace(/\D/g, "").slice(-10) || "9791833722"}`, left + 2, cy);
+  cy += 3.8;
+  doc.setTextColor(128, 0, 128);
+  doc.text(`Phone pe : +91 ${resolvedTemplate.phone1?.replace(/\D/g, "").slice(-10) || "9791833722"}`, left + 2, cy);
+  cy += 3.8;
+  doc.setTextColor(204, 0, 0);
+  doc.text(`UPI ID:srisvlpackaging@oksbi`, left + 2, cy);
+
+  doc.setDrawColor(0);
+  doc.rect(left + col1W, y, col2W, boxH);
+  if (resolvedTemplate.qrCodeBase64) {
+    const qrSize = isFormat2 ? 34 : 32;
+    const qrX = left + col1W + (col2W - qrSize) / 2;
+    const qrY = y + (boxH - qrSize) / 2;
+    safeAddImage(doc, resolvedTemplate.qrCodeBase64, qrX, qrY, qrSize, qrSize);
+  }
+
+  const sigBoxX = left + col1W + col2W;
+  doc.rect(sigBoxX, y, col3W, boxH);
+  doc.setTextColor(0);
+  doc.setFont("helvetica", "bold").setFontSize(8);
+  doc.text("Yours Truly,", sigBoxX + 3, y + 4.5);
+
+  if (resolvedTemplate.signatureBase64) {
+    const sigW = isFormat2 ? 28 : 25;
+    const sigH = isFormat2 ? 22 : 20;
+    safeAddImage(
+      doc,
+      resolvedTemplate.signatureBase64,
+      sigBoxX + (col3W - sigW) / 2,
+      y + 8,
+      sigW,
+      sigH,
+    );
+  }
+
+  doc.setFont("helvetica", "bold").setFontSize(8);
+  doc.text("For SVL Packaging & Printers", sigBoxX + col3W / 2, y + boxH - 3, { align: "center" });
+
+  y += boxH + 4;
+
+  doc.setFont("helvetica", "normal").setFontSize(7.5);
+  doc.setTextColor(0);
+  const assureText = "We assure you of our best quality product, competitive pricing, and committed after-sales support at all times.";
+  doc.text(assureText, pageWidth / 2, y, { align: "center" });
+  y += 3;
+  doc.setFontSize(10);
+  doc.text("******", pageWidth / 2, y, { align: "center" });
+  y += 4;
+
+  if (!resolvedTemplate.bottomImageBase64) {
+    const pillGap = 5;
+    const pillH = 7.5;
+    const pillItems = [
+      { text: resolvedTemplate.phone1 || "+91 97918 33722", color: svlOrange, icon: "phone" },
+      { text: resolvedTemplate.email || "srisvlpackaging@gmail.com", color: svlOrange, icon: "email" },
+      { text: resolvedTemplate.website || "www.svlpackaging.com", color: [23, 141, 96], icon: "globe" },
+    ];
+    doc.setFont("helvetica", "normal").setFontSize(7.5);
+    const pillWidths = pillItems.map((p) => doc.getTextWidth(p.text) + 18);
+    const pillTotalW = pillWidths.reduce((sum, w) => sum + w, 0) + pillGap * (pillItems.length - 1);
+    let pillX = Math.max(left, (pageWidth - pillTotalW) / 2);
+    const pillY = y;
+
+    pillItems.forEach((p, i) => {
+      const w = pillWidths[i];
+      doc.setFillColor(250, 251, 253);
+      doc.setDrawColor(214, 221, 231);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(pillX, pillY, w, pillH, pillH / 2, pillH / 2, "FD");
+
+      const bubbleX = pillX + 5.5;
+      const bubbleY = pillY + pillH / 2;
+      const br = 2.4;
+      doc.setFillColor(...p.color);
+      doc.circle(bubbleX, bubbleY, br, "F");
+      doc.setDrawColor(255, 255, 255);
+      doc.setFillColor(255, 255, 255);
+      doc.setLineWidth(0.35);
+      if (p.icon === "phone") {
+        doc.circle(bubbleX - 0.6, bubbleY - 0.45, 0.55, "F");
+        doc.circle(bubbleX + 0.6, bubbleY + 0.45, 0.55, "F");
+        doc.line(bubbleX - 0.6, bubbleY - 0.45, bubbleX + 0.6, bubbleY + 0.45);
+      } else if (p.icon === "email") {
+        doc.rect(bubbleX - 1.2, bubbleY - 0.85, 2.4, 1.7, "F");
+        doc.setDrawColor(...p.color);
+        doc.setLineWidth(0.2);
+        doc.line(bubbleX - 1.2, bubbleY - 0.85, bubbleX, bubbleY - 0.1);
+        doc.line(bubbleX + 1.2, bubbleY - 0.85, bubbleX, bubbleY - 0.1);
+      } else {
+        doc.circle(bubbleX, bubbleY, 1.15, "S");
+        doc.line(bubbleX - 1.15, bubbleY, bubbleX + 1.15, bubbleY);
+        doc.line(bubbleX, bubbleY - 1.15, bubbleX, bubbleY + 1.15);
+      }
+
+      doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(60, 66, 74);
+      doc.text(p.text, pillX + 11, pillY + pillH / 2 + 0.35);
+      pillX += w + pillGap;
+    });
+
+    const contentEndY = pillY + pillH + 4;
+    const barH = isFormat2 ? 10 : 9.5;
+    const barY = pageHeight - barH >= contentEndY + 2 ? pageHeight - barH : contentEndY;
+    doc.setFillColor(...footerMaroon);
+    doc.rect(0, barY, pageWidth, barH, "F");
+
+    const pinX = left + 5;
+    const pinY = barY + barH / 2;
+    doc.setFillColor(255, 255, 255);
+    doc.circle(pinX, pinY - 1, 0.9, "F");
+    doc.triangle(pinX - 0.9, pinY - 1, pinX + 0.9, pinY - 1, pinX, pinY + 1.4, "F");
+    doc.setFillColor(...footerMaroon);
+    doc.circle(pinX, pinY - 1, 0.4, "F");
+
+    const addressText = resolvedTemplate.address
+      || (isFormat2
+        ? "No. 37, Ngr Street, Near Muthumariamman Temple, Papanaickenpalayam, Coimbatore - 641037."
+        : "No 27, MDR Street, Pappanaickenpalayam, Coimbatore - 641037");
+    doc.setFont("helvetica", "bold").setFontSize(7.5).setTextColor(255, 255, 255);
+    doc.text(addressText, left + 11, pinY + 0.35);
+    y = barY + barH;
+  }
+
+  doc.setTextColor(0);
+  return doc;
+}
+
+/** @deprecated Use buildSvlQuotationPdf */
+export async function buildSvlQuotationPdf2(...args) {
+  return buildSvlQuotationPdf(...args);
 }
